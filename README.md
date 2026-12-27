@@ -39,7 +39,7 @@ flowchart LR
 1. The Mac announces itself on the local network, and the phone finds it.
 2. The two connect over an encrypted channel and remember the pairing. From then on, they connect automatically.
 3. The Mac sends the deck's design and, after that, only what changed.
-4. When you tap, the phone sends **only the key's identifier**. The Mac is the one that knows what the key does.
+4. When you tap, the phone sends **only the key's identifier**, or the position if it is a slider. The Mac is the one that knows what the key does.
 
 All the logic lives on the Mac. Edit a key there, and it changes on the phone right away.
 
@@ -94,7 +94,7 @@ An app that presses keys on your computer has to take security seriously.
 - **Pairing with a code.** Both devices show the same six digits, and you confirm on **both**. Pairing only works while the connection window is open, and it expires after 30 days without use.
 - **Encrypted connection.** ECDH P-256 and AES-256-GCM, with throwaway keys for each session. Recording the traffic and stealing the secret later does not reveal past sessions.
 - **Secrets where they belong.** Keychain on the Mac, Android Keystore on the phone.
-- **The phone never sends commands**, only which key was tapped. While the Mac is locked, only sound and the deck's own controls work.
+- **The phone never sends commands**, only touches: which key, slider position, page or strip swipes. While the Mac is locked, only sound and the deck's own controls work.
 - **It does not log your keystrokes**, and it does not read your photo library or your saved passwords. It uses the Accessibility permission to *press* shortcuts.
 
 VibeDeck only uses the internet to fetch album art from Spotify, and for the website or web request keys you create.

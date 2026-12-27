@@ -1,0 +1,20 @@
+dist/
+.build/
+build/
+.gradle/
+.kotlin/
+local.properties
+.DS_Store
+.claude/
+
+# Chaves, segredos e configuração pessoal: nunca publicar
+android/signing/
+*.keystore
+*.jks
+*.p12
+*.pem
+*.mobileprovision
+.env*
+deck*.json
+devices.json
+mac-id

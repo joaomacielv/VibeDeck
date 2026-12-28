@@ -17,7 +17,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Espelho de Crypto.swift no Mac: qualquer mudança precisa ser feita nos dois lados. */
+/** Mirror of Crypto.swift on the Mac: any change must be made on both sides. */
 object DeckCrypto {
     fun sha256(vararg parts: ByteArray): ByteArray =
         MessageDigest.getInstance("SHA-256").run { parts.forEach(::update); digest() }
@@ -25,7 +25,7 @@ object DeckCrypto {
     fun newKeyPair(): KeyPair =
         KeyPairGenerator.getInstance("EC").run { initialize(ECGenParameterSpec("secp256r1")); generateKeyPair() }
 
-    /** Ponto sem compressão: 04 || X || Y. */
+    /** Uncompressed point: 04 || X || Y. */
     fun encode(key: ECPublicKey): ByteArray = byteArrayOf(4) + fixed32(key.w.affineX) + fixed32(key.w.affineY)
 
     private fun fixed32(v: BigInteger): ByteArray {
@@ -45,7 +45,7 @@ object DeckCrypto {
         val params = (pair.public as ECPublicKey).params
         val x = BigInteger(1, mac.copyOfRange(1, 33))
         val y = BigInteger(1, mac.copyOfRange(33, 65))
-        // Recusa pontos fora da curva, que poderiam vazar a chave.
+        // Rejects points off the curve, which could leak the key.
         val q = (params.curve.field as ECFieldFp).p
         require(x < q && y < q && y.multiply(y).mod(q) == (x.pow(3) + params.curve.a * x + params.curve.b).mod(q))
         val peer = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x, y), params))
@@ -55,7 +55,7 @@ object DeckCrypto {
     fun proof(secret: ByteArray, role: String, transcript: ByteArray): ByteArray =
         Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(secret, "HmacSHA256")); doFinal(role.toByteArray() + transcript) }
 
-    /** HKDF-SHA256 com saída de 32 bytes (um único bloco). */
+    /** HKDF-SHA256 with a 32-byte output (a single block). */
     fun hkdf(ikm: ByteArray, salt: ByteArray, info: String): ByteArray {
         fun hmac(key: ByteArray, data: ByteArray) =
             Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(key, "HmacSHA256")); doFinal(data) }

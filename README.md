@@ -18,7 +18,7 @@ VibeDeck is two apps that work together:
 
 One tap can mute your microphone, open an app, switch an OBS scene, start a timer, or run a whole sequence. The deck answers back: the icon changes when the mic is muted, the timer counts down, and the CPU draws its own graph.
 
-> The app's interface and the code comments are currently in Brazilian Portuguese. Button names below are shown as they appear in the app.
+> The interface is in US English by default. The first time you open each app, you can choose to follow your system language instead: Arabic, Simplified and Traditional Chinese, French, German, Hindi, Italian, Japanese, Korean, Brazilian Portuguese, Russian and Spanish are included. Any other language falls back to English.
 
 ## How it works
 
@@ -71,14 +71,14 @@ Part of the screen can become one continuous strip, with information, buttons an
 
 ### Make it yours
 
-Choose from six light palettes (Brasa, Maré, Jambo, Mata, Neblina and Vinil), an adjustable grid and three key shapes. Use the phone in landscape, in portrait, or let the deck rotate with it.
+Choose from six light palettes (Ember, Tide, Berry, Forest, Mist and Vinyl), an adjustable grid and three key shapes. Use the phone in landscape, in portrait, or let the deck rotate with it.
 
 ## Updates over the air
 
 The Android app ships **inside** the Mac app, so you only need the QR code for the first install. After that, updates arrive over the connection you already have, on your local network:
 
 1. The Mac notices that the phone is running an older version.
-2. **Nova versão do VibeDeck** (new version) appears on the deck, and you tap it.
+2. **New VibeDeck version** appears on the deck, and you tap it.
 3. The file travels through the same encrypted channel, and the phone checks that it arrived intact.
 4. Android installs it over the current app and keeps the pairing. Depending on the Android version, it may ask you to confirm.
 
@@ -112,7 +112,7 @@ cd VibeDeck
 open dist/VibeDeck.app
 ```
 
-1. On the Mac, click **Conectar celular** (connect phone), then **Instalar** (install). Scan the QR code with the Android phone.
+1. On the Mac, click **Connect phone**, then **Install or update the app on your phone**. Scan the QR code with the Android phone.
 2. On the phone, tap your Mac's name, compare the code, and confirm on both devices.
 3. To use shortcuts, type text, capture or lock the screen, allow VibeDeck in **System Settings → Privacy & Security → Accessibility**.
 4. For OBS, turn on the WebSocket server in its **Tools** menu.
@@ -128,6 +128,7 @@ The phone and the Mac must be on the same network.
 | `scripts/` | Builds both apps and draws the icon |
 
 - **Protocol:** start with `Crypto.swift`, mirrored in `Crypto.kt` and `Link.kt`. The tests use the same vectors on both sides.
+- **Translations:** both apps read the same files, `i18n/<language>.json`, with the English text as the key. The tests fail if one is missing. The translations were written with AI and have not been reviewed by native speakers, so corrections are welcome. To add a language, copy any file, name it with the language code (such as `nl.json`) and translate the values; the apps pick it up on the next build.
 - **Ready-made strips:** they live in `Strips.swift`.
 - **Tests:** `swift test --package-path mac` and `gradle -p android :app:testDebugUnitTest`.
 - **New version for the phone:** raise `versionCode` in `android/app/build.gradle.kts`.

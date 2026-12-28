@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compila o app Android e o app do Mac. Resultado em dist/.
+# Builds the Android app and the Mac app. Output in dist/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f ~/.vibedeck-toolchain/env.sh ] && source ~/.vibedeck-toolchain/env.sh
@@ -30,19 +30,31 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
-<key>CFBundleLocalizations</key><array><string>pt-BR</string></array>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>VDApkVersion</key><integer>APKVERSION</integer>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSBonjourServices</key><array><string>_vibedeck._tcp</string></array>
-<key>NSLocalNetworkUsageDescription</key><string>O VibeDeck usa a rede local para falar com o seu celular.</string>
-<key>NSAppleEventsUsageDescription</key><string>Usado pelas teclas que controlam a música, alternam o modo escuro ou rodam automações.</string>
+<key>NSLocalNetworkUsageDescription</key><string>VibeDeck uses the local network to talk to your phone.</string>
+<key>NSAppleEventsUsageDescription</key><string>Used by keys that control music, switch dark mode or run automations.</string>
 </dict></plist>
 P
 sed -i '' "s/APKVERSION/$(sed -n 's/.*versionCode = //p' android/app/build.gradle.kts)/" "$APP/Contents/Info.plist"
-# Uma identidade estável preserva a permissão de Acessibilidade entre versões.
+# Translations: the app's texts and macOS permission prompts.
+cp -R i18n "$APP/Contents/Resources/"
+python3 - "$APP/Contents" <<'P'
+import json, pathlib, plistlib, sys
+c = pathlib.Path(sys.argv[1]); p = c / "Info.plist"; info = plistlib.loads(p.read_bytes())
+langs = {"en": {}} | {f.stem: json.loads(f.read_text("utf-8")) for f in sorted((c / "Resources/i18n").glob("*.json"))}
+info["CFBundleLocalizations"] = list(langs)
+for code, table in langs.items():
+    d = c / "Resources" / f"{code}.lproj"; d.mkdir()
+    keys = ["NSLocalNetworkUsageDescription", "NSAppleEventsUsageDescription"]
+    (d / "InfoPlist.strings").write_bytes(plistlib.dumps({k: table.get(info[k], info[k]) for k in keys}))
+p.write_bytes(plistlib.dumps(info))
+P
+# A stable identity keeps the Accessibility permission between versions.
 ID=$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')
 codesign --force --options runtime --entitlements scripts/mac.entitlements --sign "${ID:--}" "$APP"
-echo "✓ dist/VibeDeck.app e dist/VibeDeck.apk"
+echo "✓ dist/VibeDeck.app and dist/VibeDeck.apk"

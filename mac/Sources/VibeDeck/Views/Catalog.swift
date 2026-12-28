@@ -8,66 +8,66 @@ struct CatalogItem: Identifiable {
 }
 
 enum Catalog {
-    static let groups: [(name: String, items: [CatalogItem])] = [
-        ("Essenciais", [
-            .init(name: "Abrir app", hint: "Abre ou traz para a frente", action: .openApp(path: "")),
-            .init(name: "Atalho de teclado", hint: "Aperta uma combinação, como ⌘C", action: .hotkey(code: 0, mods: 0, label: "")),
-            .init(name: "Abrir site", hint: "No navegador padrão", action: .openURL("")),
-            .init(name: "Arquivo ou pasta", hint: "Abre no Finder ou no app certo", action: .openPath("")),
-            .init(name: "Digitar texto", hint: "Escreve por você em qualquer app", action: .typeText("")),
+    static var groups: [(name: String, items: [CatalogItem])] { [
+        (L("Essentials"), [
+            .init(name: L("Open app"), hint: L("Opens it or brings it to the front"), action: .openApp(path: "")),
+            .init(name: L("Keyboard shortcut"), hint: L("Presses a combination, like ⌘C"), action: .hotkey(code: 0, mods: 0, label: "")),
+            .init(name: L("Open website"), hint: L("In your default browser"), action: .openURL("")),
+            .init(name: L("File or folder"), hint: L("Opens in Finder or the right app"), action: .openPath("")),
+            .init(name: L("Type text"), hint: L("Types for you in any app"), action: .typeText("")),
         ]),
-        ("Som e mídia", [
-            .init(name: "Tocando agora", hint: "Música, artista e capa", action: .nowPlaying),
-            .init(name: "Play e pausa", hint: "Controla o que estiver tocando", action: .media(.playPause)),
-            .init(name: "Próxima faixa", hint: "Pula a música", action: .media(.next)),
-            .init(name: "Faixa anterior", hint: "Volta a música", action: .media(.previous)),
-            .init(name: "Fader de volume", hint: "Arraste o dedo na tecla", action: .fader(.volume)),
-            .init(name: "Mudo do microfone", hint: "Mostra se você está no mudo", action: .system(.micMute)),
-            .init(name: "Fader do microfone", hint: "Ajusta o ganho de entrada", action: .fader(.mic)),
-            .init(name: "Tocar um som", hint: "Toque de novo para parar", action: .sound(path: "")),
-            .init(name: "Mudo do som", hint: "Silencia o Mac", action: .media(.mute)),
-            .init(name: "Aumentar volume", hint: "Um passo por toque", action: .media(.volumeUp)),
-            .init(name: "Diminuir volume", hint: "Um passo por toque", action: .media(.volumeDown)),
+        (L("Sound and media"), [
+            .init(name: L("Now playing"), hint: L("Track, artist and artwork"), action: .nowPlaying),
+            .init(name: L("Play and pause"), hint: L("Controls whatever is playing"), action: .media(.playPause)),
+            .init(name: L("Next track"), hint: L("Skips the song"), action: .media(.next)),
+            .init(name: L("Previous track"), hint: L("Goes back one song"), action: .media(.previous)),
+            .init(name: L("Volume slider"), hint: L("Slide your finger on the key"), action: .fader(.volume)),
+            .init(name: L("Microphone mute"), hint: L("Shows whether you are muted"), action: .system(.micMute)),
+            .init(name: L("Microphone slider"), hint: L("Adjusts the input gain"), action: .fader(.mic)),
+            .init(name: L("Play a sound"), hint: L("Tap again to stop"), action: .sound(path: "")),
+            .init(name: L("Sound mute"), hint: L("Mutes your Mac"), action: .media(.mute)),
+            .init(name: L("Volume up"), hint: L("One step per tap"), action: .media(.volumeUp)),
+            .init(name: L("Volume down"), hint: L("One step per tap"), action: .media(.volumeDown)),
         ]),
-        ("Seu Mac", [
-            .init(name: "Captura de tela", hint: "Abre o painel de captura", action: .system(.screenshot)),
-            .init(name: "Ver todas as janelas", hint: "Mission Control", action: .system(.missionControl)),
-            .init(name: "Mostrar a mesa", hint: "Afasta todas as janelas", action: .system(.showDesktop)),
-            .init(name: "Modo claro ou escuro", hint: "Alterna a aparência", action: .system(.darkMode)),
-            .init(name: "Bloquear o Mac", hint: "Vai para a tela de senha", action: .system(.lockScreen)),
-            .init(name: "Apagar a tela", hint: "Sem suspender o Mac", action: .system(.sleepDisplay)),
-            .init(name: "Painel de emojis", hint: "Para inserir onde você digita", action: .system(.emojiPanel)),
-            .init(name: "Aumentar brilho", hint: "Da tela do Mac", action: .media(.brightnessUp)),
-            .init(name: "Diminuir brilho", hint: "Da tela do Mac", action: .media(.brightnessDown)),
+        (L("Your Mac"), [
+            .init(name: L("Screenshot"), hint: L("Opens the capture panel"), action: .system(.screenshot)),
+            .init(name: L("Show all windows"), hint: "Mission Control", action: .system(.missionControl)),
+            .init(name: L("Show desktop"), hint: L("Moves all windows aside"), action: .system(.showDesktop)),
+            .init(name: L("Light or dark mode"), hint: L("Switches the appearance"), action: .system(.darkMode)),
+            .init(name: L("Lock Mac"), hint: L("Goes to the lock screen"), action: .system(.lockScreen)),
+            .init(name: L("Turn off display"), hint: L("Without putting the Mac to sleep"), action: .system(.sleepDisplay)),
+            .init(name: L("Emoji picker"), hint: L("Inserts wherever you are typing"), action: .system(.emojiPanel)),
+            .init(name: L("Brightness up"), hint: L("Of the Mac’s display"), action: .media(.brightnessUp)),
+            .init(name: L("Brightness down"), hint: L("Of the Mac’s display"), action: .media(.brightnessDown)),
         ]),
-        ("Ao vivo", [
-            .init(name: "Timer", hint: "Toque inicia, segurar zera", action: .timer(minutes: 25)),
-            .init(name: "Contador", hint: "Toque soma, segurar zera", action: .counter),
-            .init(name: "Relógio", hint: "Hora do Mac", action: .clock),
-            .init(name: "Uso da CPU", hint: "Atualiza a cada segundo", action: .monitor(.cpu)),
-            .init(name: "Uso da memória", hint: "Atualiza a cada segundo", action: .monitor(.memory)),
-            .init(name: "Uso da GPU", hint: "Placa de vídeo e memória dela", action: .monitor(.gpu)),
-            .init(name: "Temperatura", hint: "Média dos sensores do chip", action: .monitor(.temperature)),
-            .init(name: "Espaço em disco", hint: "% usada e GB livres", action: .disk(path: "/")),
-            .init(name: "Bateria do Mac", hint: "Carga atual", action: .monitor(.battery)),
+        (L("Live"), [
+            .init(name: L("Timer"), hint: L("Tap to start, hold to reset"), action: .timer(minutes: 25)),
+            .init(name: L("Counter"), hint: L("Tap to add, hold to reset"), action: .counter),
+            .init(name: L("Clock"), hint: L("Your Mac’s time"), action: .clock),
+            .init(name: L("CPU usage"), hint: L("Updates every second"), action: .monitor(.cpu)),
+            .init(name: L("Memory usage"), hint: L("Updates every second"), action: .monitor(.memory)),
+            .init(name: L("GPU usage"), hint: L("Graphics chip and its memory"), action: .monitor(.gpu)),
+            .init(name: L("Temperature"), hint: L("Average of the chip’s sensors"), action: .monitor(.temperature)),
+            .init(name: L("Disk space"), hint: L("% used and GB free"), action: .disk(path: "/")),
+            .init(name: L("Mac battery"), hint: L("Current charge"), action: .monitor(.battery)),
         ]),
-        ("OBS", OBSCommand.allCases.map { CatalogItem(name: $0.title, hint: "Direto no OBS aberto", action: .obs($0)) }
-            + [CatalogItem(name: "Trocar de cena", hint: "Acende na cena que está no ar", action: .obsScene(name: "", index: 0))]),
-        ("Automação", [
-            .init(name: "Sequência", hint: "Várias ações em um toque", action: .multi([])),
-            .init(name: "Alternar", hint: "Um toque liga, outro desliga", action: .toggle(.none, .none)),
-            .init(name: "Requisição web", hint: "Casa inteligente e automações", action: .request(method: "GET", url: "")),
-            .init(name: "Atalho do Mac", hint: "Roda um atalho do app Atalhos", action: .shortcut("")),
-            .init(name: "Comando do Terminal", hint: "Executa no zsh", action: .shell("")),
+        ("OBS", OBSCommand.allCases.map { CatalogItem(name: $0.title, hint: L("Directly in OBS while it’s open"), action: .obs($0)) }
+            + [CatalogItem(name: L("Switch scene"), hint: L("Lights up for the live scene"), action: .obsScene(name: "", index: 0))]),
+        (L("Automation"), [
+            .init(name: L("Sequence"), hint: L("Several actions in one tap"), action: .multi([])),
+            .init(name: L("Toggle"), hint: L("One tap turns on, the next turns off"), action: .toggle(.none, .none)),
+            .init(name: L("Web request"), hint: L("Smart home and automations"), action: .request(method: "GET", url: "")),
+            .init(name: L("Mac shortcut"), hint: L("Runs a shortcut from the Shortcuts app"), action: .shortcut("")),
+            .init(name: L("Terminal command"), hint: L("Runs in zsh"), action: .shell("")),
         ]),
-        ("Navegação", [
-            .init(name: "Pasta de teclas", hint: "Abre outra grade", action: .folder(UUID())),
-            .init(name: "Trocar de perfil", hint: "Muda o deck inteiro", action: .profile(UUID())),
-            .init(name: "Próxima página", hint: "Também dá para deslizar", action: .nextPage),
-            .init(name: "Página anterior", hint: "Também dá para deslizar", action: .previousPage),
-            .init(name: "Voltar", hint: "Sai da pasta", action: .back),
+        (L("Navigation"), [
+            .init(name: L("Key folder"), hint: L("Opens another grid"), action: .folder(UUID())),
+            .init(name: L("Switch profile"), hint: L("Changes the whole deck"), action: .profile(UUID())),
+            .init(name: L("Next page"), hint: L("You can also swipe"), action: .nextPage),
+            .init(name: L("Previous page"), hint: L("You can also swipe"), action: .previousPage),
+            .init(name: L("Back"), hint: L("Leaves the folder"), action: .back),
         ]),
-    ]
+    ] }
 
     static func matches(_ q: String) -> [(name: String, items: [CatalogItem])] {
         guard !q.isEmpty else { return groups }
@@ -77,7 +77,7 @@ enum Catalog {
         }
     }
 
-    /// Ações que fazem sentido dentro de uma sequência ou no toque longo.
+    /// Actions that make sense inside a sequence or on hold.
     static func simple(allowMulti: Bool) -> [(name: String, items: [CatalogItem])] {
         groups.compactMap { g in
             let items = g.items.filter {
@@ -92,7 +92,7 @@ enum Catalog {
     }
 }
 
-/// O que viaja no arrastar e soltar.
+/// What travels in a drag and drop.
 enum DragPayload {
     static func slot(_ i: Int) -> String { "vibedeck-slot:\(i)" }
     static func action(_ a: DeckAction) -> String {

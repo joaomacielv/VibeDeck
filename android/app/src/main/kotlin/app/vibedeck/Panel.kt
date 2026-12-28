@@ -48,7 +48,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-/** Vídeo da faixa chegando em pedaços. Só vale se o conteúdo bater com o hash pedido. */
+/** Strip video arriving in chunks. Only accepted if the content matches the requested hash. */
 class Clip(private val dir: File, val hash: String, private val size: Int) {
     private val tmp = File(dir, "tmp.part")
     private val out = FileOutputStream(tmp)
@@ -69,7 +69,7 @@ class Clip(private val dir: File, val hash: String, private val size: Int) {
         val sum = DeckCrypto.sha256(tmp.readBytes()).take(16).joinToString("") { "%02x".format(it) }
         val f = File(dir, "$hash.mp4")
         if (sum != hash || !tmp.renameTo(f)) { tmp.delete(); return null }
-        // Guarda só os vídeos usados mais recentemente.
+        // Keeps only the most recently used videos.
         dir.listFiles().orEmpty().filter { it.name.endsWith(".mp4") }.sortedByDescending { it.lastModified() }.drop(8).filter { it != f }.forEach { it.delete() }
         return f
     }
@@ -77,15 +77,15 @@ class Clip(private val dir: File, val hash: String, private val size: Int) {
     fun cancel() { runCatching { out.close() }; tmp.delete() }
 }
 
-/** Mesmo desenho de PanelTile, em PanelViews.swift. */
+/** Same drawing as PanelTile, in PanelViews.swift. */
 @Composable
 fun PanelView(link: Link, deck: Deck, panel: Panel, animate: Boolean, modifier: Modifier) {
-    // Deslizar na faixa troca de faixa; nos botões, continua trocando de página.
+    // Swiping on the strip changes strips; on the keys, it still changes pages.
     val swipe = Modifier.pointerInput(Unit) {
         var total = 0f
         detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = { if (kotlin.math.abs(total) > 48.dp.toPx()) link.strip(if (total < 0) 1 else -1) }) { c, d -> c.consume(); total += d }
     }
-    AnimatedContent(panel, modifier.then(swipe), contentKey = { it.id }, label = "faixa") { Strip(link, deck, it, animate) }
+    AnimatedContent(panel, modifier.then(swipe), contentKey = { it.id }, label = "strip") { Strip(link, deck, it, animate) }
 }
 
 @Composable
@@ -93,7 +93,7 @@ private fun Strip(link: Link, deck: Deck, panel: Panel, animate: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shape = RoundedCornerShape(min(maxWidth, maxHeight).coerceAtMost(200.dp) * 0.12f)
         val rows = max(1, (panel.items.size + panel.cols - 1) / panel.cols)
-        // Em uma linha só, o nome da música ganha o dobro do espaço.
+        // In a single row, the song title gets twice the space.
         fun weight(k: DeckKey) = if (rows == 1 && k.kind == "track") 2.2f else 1f
         val w = maxWidth / (if (rows == 1) panel.items.sumOf { weight(it).toDouble() }.toFloat().coerceAtLeast(1f) else panel.cols.toFloat())
         val h = maxHeight / rows
@@ -103,7 +103,7 @@ private fun Strip(link: Link, deck: Deck, panel: Panel, animate: Boolean) {
                 "aurora", "waves" -> Ambient(panel.bg == "waves", panel.palette, animate)
                 "video" -> {
                     val path = panel.media?.let { link.media[it] }
-                    if (path == null) Text(if (panel.media == null) "Escolha um vídeo no Mac" else "Recebendo o vídeo…", color = Color(0x99FFFFFF), modifier = Modifier.align(Alignment.Center))
+                    if (path == null) Text(if (panel.media == null) L("Choose a video on your Mac") else L("Receiving the video…"), color = Color(0x99FFFFFF), modifier = Modifier.align(Alignment.Center))
                     else if (animate) key(path) { LoopingVideo(path) }
                     if (path != null && panel.items.isNotEmpty()) Box(Modifier.fillMaxSize().background(Color(0x59000000)))
                 }
@@ -165,7 +165,7 @@ private fun Item(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp) {
     val tight = LocalTextStyle.current.copy(fontFeatureSettings = "tnum", lineHeight = TextUnit.Unspecified, color = Color.White)
     val label = Modifier.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(key.title, text, live?.detail).joinToString(", ") }
     if (key.kind == "button") {
-        // Atalho dentro da faixa: ícone em cima, nome embaixo; acende quando está ligado.
+        // Shortcut inside the strip: icon on top, name below; lights up when it is on.
         val on = live?.on == true
         val lift = if (pressed) 0.3f else 0f
         Box(Modifier.size(w, h).then(gesture).then(label), contentAlignment = Alignment.Center) {
@@ -209,7 +209,7 @@ private fun Item(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp) {
             else if (live?.on == true) Box(Modifier.size(u * 0.12f).clip(CircleShape).background(color))
         }
         val g = live?.graph
-        // Altura fixa: nomes e valores ficam alinhados entre as infos.
+        // Fixed height: names and values stay aligned across items.
         Box(Modifier.fillMaxWidth().height(h * 0.2f), contentAlignment = Alignment.Center) {
         if (g != null) Graph(g, live.bars, color, 1f)
         else if (level != null) Box(Modifier.fillMaxWidth().height((u * 0.07f).coerceAtLeast(4.dp)).clip(CircleShape).background(Color(0x38FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(level).background(color)) }
@@ -217,13 +217,13 @@ private fun Item(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp) {
     }
 }
 
-/** Mesmas contas de Ambient, em PanelViews.swift. */
+/** Same math as Ambient, in PanelViews.swift. */
 @Composable
 private fun Ambient(waves: Boolean, palette: List<Long>, animate: Boolean) {
     var t by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(animate) {
         var last = 0L
-        // Cerca de 30 quadros por segundo bastam e poupam aparelhos antigos.
+        // About 30 frames per second is enough and spares older devices.
         while (animate) withFrameNanos { n -> if (n - last > 30_000_000L) { if (last != 0L) t += ((n - last) / 1e9f).coerceAtMost(0.1f); last = n } }
     }
     Canvas(Modifier.fillMaxSize()) {
@@ -249,7 +249,7 @@ private fun Ambient(waves: Boolean, palette: List<Long>, animate: Boolean) {
     }
 }
 
-/** Vídeo mudo em repetição, cortado para preencher a faixa sem distorcer. */
+/** Muted looping video, cropped to fill the strip without distortion. */
 @Composable
 private fun LoopingVideo(path: String) = AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
     TextureView(ctx).apply {

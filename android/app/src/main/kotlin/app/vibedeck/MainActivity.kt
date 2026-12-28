@@ -9,8 +9,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -23,6 +26,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Language.load(this)
         link = Link(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF6A3D), onPrimary = Color(0xFF160D0B), background = Color(0xFF160D0B), surface = Color(0xFF231512))) {
@@ -36,7 +40,11 @@ class MainActivity : ComponentActivity() {
                     }
                     immersive(deck != null)
                 }
-                if (deck != null) DeckScreen(link, deck, ::brightness) else ConnectScreen(link)
+                val showDeck = deck != null && !Language.asking
+                // The deck has the same positions as on the Mac in any language: it is never mirrored.
+                CompositionLocalProvider(LocalLayoutDirection provides if (Language.rtl && !showDeck) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                    if (deck != null && showDeck) DeckScreen(link, deck, ::brightness) else ConnectScreen(link)
+                }
             }
         }
     }

@@ -15,7 +15,7 @@ struct PairRequest: Identifiable {
     let client: DeckClient
 }
 
-/// Uma conexão de celular.
+/// A phone connection.
 final class DeckClient: Identifiable {
     let id = UUID()
     let conn: NWConnection
@@ -29,12 +29,12 @@ final class DeckClient: Identifiable {
     var portrait = false
     var lastState: [String: LiveValue] = [:]
 
-    fileprivate let key = P256.KeyAgreement.PrivateKey() // vale só para esta conexão
+    fileprivate let key = P256.KeyAgreement.PrivateKey() // valid only for this connection
     fileprivate var commit: Data?
     fileprivate var hand: Handshake?
-    fileprivate var session = false        // já usa as chaves definitivas
-    fileprivate var newSecret: Data?       // pareamento ainda não concluído
-    fileprivate var deciding = false       // esperando uma pessoa conferir o código
+    fileprivate var session = false        // already using the final keys
+    fileprivate var newSecret: Data?       // pairing not finished yet
+    fileprivate var deciding = false       // waiting for a person to check the code
 
     init(_ c: NWConnection) { conn = c }
 
@@ -60,7 +60,7 @@ final class DeckServer: ObservableObject {
     @Published private(set) var devices: [PairedDevice] = []
     @Published var pairing: PairRequest?
     @Published private(set) var failure: String?
-    /// Novos celulares só são aceitos com a tela Conectar aberta.
+    /// New phones are only accepted while the Connect window is open.
     var acceptsPairing = false
     private static let expiry: TimeInterval = 30 * 86_400
 
@@ -117,7 +117,7 @@ final class DeckServer: ObservableObject {
     }
 
     private func retry(_ e: Error) {
-        failure = "A porta \(Self.port) está ocupada ou bloqueada. Tentando de novo…"
+        failure = L("Port {0} is busy or blocked. Trying again…", Self.port)
         listener?.cancel()
         listener = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.start() }
@@ -138,7 +138,7 @@ final class DeckServer: ObservableObject {
         }
         c.start(queue: .main)
         receive(client)
-        // Quem não se identificar logo é desconectado; conferir o código dá mais tempo.
+        // Whoever does not identify quickly is disconnected; checking the code allows more time.
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { if !client.ready, !client.deciding { client.conn.cancel() } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 180) { if !client.ready { client.conn.cancel() } }
     }
@@ -153,7 +153,7 @@ final class DeckServer: ObservableObject {
     private func receive(_ c: DeckClient) {
         c.conn.receiveMessage { data, context, _, error in
             MainActor.assumeIsolated {
-                // Pings chegam aqui como mensagem vazia (a resposta é automática); não são desconexão.
+                // Pings arrive here as an empty message (the reply is automatic); they are not a disconnection.
                 let ws = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
                 if error == nil, let op = ws?.opcode, op == .ping || op == .pong { self.receive(c); return }
                 guard error == nil, let data, !data.isEmpty else { self.drop(c); return }
@@ -162,15 +162,15 @@ final class DeckServer: ObservableObject {
         }
     }
 
-    /// Devolve false para encerrar a conexão.
+    /// Returns false to close the connection.
     private func handle(_ c: DeckClient, _ raw: Data) -> Bool {
         if c.channel != nil {
             guard let d = try? c.channel?.open(raw), let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return false }
             guard c.session else { return identify(c, m) }
             if !c.ready {
-                // Primeira mensagem com as chaves definitivas: o celular concluiu do lado dele.
+                // First message with the final keys: the phone has finished on its side.
                 if let secret = c.newSecret {
-                    guard SecretStore.write(c.deviceID, secret) else { failure = "O Keychain recusou guardar o pareamento."; return false }
+                    guard SecretStore.write(c.deviceID, secret) else { failure = L("Keychain refused to save the pairing."); return false }
                     c.newSecret = nil
                     devices.removeAll { $0.id == c.deviceID }
                     devices.append(PairedDevice(id: c.deviceID, name: c.deviceName, lastSeen: .now))
@@ -201,7 +201,7 @@ final class DeckServer: ObservableObject {
             c.hand = hand
             c.channel = hand.openingChannel()
             return true
-        case "hello": c.sendPlain(["t": "denied"]); return true // versão antiga do app
+        case "hello": c.sendPlain(["t": "denied"]); return true // old app version
         default: return false
         }
     }
@@ -268,7 +268,7 @@ final class DeckServer: ObservableObject {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
-    /// Endereços IPv4 da rede local, para conexão manual.
+    /// IPv4 addresses on the local network, for manual connection.
     static var localAddresses: [String] {
         var out: [String] = []
         var head: UnsafeMutablePointer<ifaddrs>?
@@ -288,7 +288,7 @@ final class DeckServer: ObservableObject {
     }
 }
 
-/// Só aceita conexões vindas da própria rede local.
+/// Only accepts connections coming from the local network itself.
 enum LocalNetwork {
     static func host(_ e: NWEndpoint) -> String { if case .hostPort(let h, _) = e { "\(h)" } else { "" } }
 
@@ -308,7 +308,7 @@ enum LocalNetwork {
     }
 }
 
-/// Entrega o APK pela rede local só depois de um clique, num endereço sorteado a cada vez.
+/// Serves the APK on the local network only after a click, at an address drawn at random each time.
 final class APKServer {
     static let port: UInt16 = 48621
     private var listener: NWListener?

@@ -22,8 +22,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Paper = Color(0xFFFFF3EA)
-private val Quiet = Color(0xFFC9A999)
+internal val Paper = Color(0xFFFFF3EA)
+internal val Quiet = Color(0xFFC9A999)
 
 @Composable
 fun ConnectScreen(link: Link) {
@@ -32,13 +32,13 @@ fun ConnectScreen(link: Link) {
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            when (val p = link.phase) {
+            if (Language.asking) ChooseLanguage() else when (val p = link.phase) {
                 is Phase.Pairing -> Pairing(link, p)
                 is Phase.Connecting -> {
-                    Text("Chamando ${p.name}…", color = Paper, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text(L("Calling {0}…", p.name), color = Paper, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Deixe o VibeDeck aberto no Mac.", color = Quiet)
-                    TextButton({ link.leave() }) { Text("Escolher outro Mac") }
+                    Text(L("Keep VibeDeck open on your Mac."), color = Quiet)
+                    TextButton({ link.leave() }) { Text(L("Choose another Mac")) }
                 }
                 else -> Choosing(link)
             }
@@ -48,24 +48,24 @@ fun ConnectScreen(link: Link) {
 
 @Composable
 private fun Pairing(link: Link, p: Phase.Pairing) {
-    Text("Este código aparece no Mac?", color = Paper, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+    Text(L("Does your Mac show this code?"), color = Paper, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
     Text(p.code.take(3) + " " + p.code.drop(3), color = Color(0xFFFFB03A), fontSize = 60.sp, fontWeight = FontWeight.SemiBold)
-    if (p.known) Text("Você já tinha pareado este Mac. Se não esqueceu este celular nele, cancele.", color = Paper)
+    if (p.known) Text(L("You had already paired this Mac. If you didn’t make it forget this phone, cancel."), color = Paper)
     if (p.confirmed) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("Agora aprove em ${p.name}.", color = Quiet)
+        Text(L("Now approve on {0}.", p.name), color = Quiet)
     } else {
-        Text("Confirme nos dois aparelhos. Se for diferente, alguém pode estar no meio da conexão.", color = Quiet)
-        Button({ link.confirmCode() }) { Text("O código é igual") }
+        Text(L("Confirm on both devices. If the codes differ, someone may be intercepting the connection."), color = Quiet)
+        Button({ link.confirmCode() }) { Text(L("Codes match")) }
     }
-    TextButton({ link.leave() }) { Text("Cancelar") }
+    TextButton({ link.leave() }) { Text(L("Cancel")) }
 }
 
 @Composable
 private fun Choosing(link: Link) {
     var manual by rememberSaveable { mutableStateOf(link.typedAddress.isNotEmpty()) }
     var address by rememberSaveable { mutableStateOf(link.typedAddress) }
-    Text("Qual é o seu Mac?", color = Paper, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+    Text(L("Which one is your Mac?"), color = Paper, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
     link.problem?.let {
         Text(it, color = Paper, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x66B3261E)).padding(14.dp))
     }
@@ -83,12 +83,13 @@ private fun Choosing(link: Link) {
     }
     if (link.macs.isEmpty()) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("Procurando na rede. Abra o VibeDeck no Mac e use o mesmo Wi-Fi nos dois.", color = Quiet)
+        Text(L("Searching the network. Open VibeDeck on your Mac and use the same Wi-Fi on both."), color = Quiet)
     }
     if (manual) {
         val go = { link.connectManually(address) }
-        OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Endereço do Mac") }, placeholder = { Text("192.168.0.10") }, singleLine = true,
+        OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text(L("Mac address on the network")) }, placeholder = { Text("192.168.0.10") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go() }))
-        Button(go, enabled = address.isNotBlank()) { Text("Conectar") }
-    } else TextButton({ manual = true }) { Text("Digitar o endereço") }
+        Button(go, enabled = address.isNotBlank()) { Text(L("Connect")) }
+    } else TextButton({ manual = true }) { Text(L("Enter the address")) }
+    TextButton({ Language.asking = true }) { Text(L("Language")) }
 }

@@ -5,10 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Atualizar a si mesmo com o APK enviado pelo Mac pareado. -->
+    <!-- Update itself with the APK sent by the paired Mac. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- O tráfego usa ws:// com cifra própria (AES-GCM) por cima; veja Link.kt. -->
+    <!-- Traffic uses ws:// with its own encryption (AES-GCM) on top; see Link.kt. -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

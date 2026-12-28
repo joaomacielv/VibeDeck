@@ -78,14 +78,14 @@ struct DeckCanvas: View {
         .onDrop(of: [.fileURL, .url, .plainText], isTargeted: Binding(get: { over == slot }, set: { over = $0 ? slot : (over == slot ? nil : over) })) { drop($0, on: slot) }
         .contextMenu {
             if let key {
-                Button("Testar agora") { store.test(key) }
-                Button("Duplicar") { store.duplicateKey(slot) }
+                Button(L("Test Now")) { store.test(key) }
+                Button(L("Duplicate")) { store.duplicateKey(slot) }
                 Divider()
-                Button("Remover", role: .destructive) { store.removeKey(slot) }
+                Button(L("Remove"), role: .destructive) { store.removeKey(slot) }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Tecla \(slot + 1): \(key?.displayTitle ?? "vazia")")
+        .accessibilityLabel(L("Key {0}: {1}", slot + 1, key?.displayTitle ?? L("empty")))
         .accessibilityAddTraits(store.selected == slot ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { store.selected = slot }
     }
@@ -105,7 +105,7 @@ struct DeckCanvas: View {
 
     private func drop(_ providers: [NSItemProvider], on slot: Int) -> Bool {
         guard let p = providers.first else { return false }
-        // O macOS oferece até texto puro como URL, então quem decide é o conteúdo.
+        // macOS offers even plain text as a URL, so the content decides.
         if p.canLoadObject(ofClass: URL.self) {
             _ = p.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
@@ -128,13 +128,13 @@ struct DeckCanvas: View {
     }
 }
 
-/// A luz que vaza por trás das teclas. Um toque solta uma onda que acende as vizinhas.
+/// The light that leaks from behind the keys. A tap releases a wave that lights up the neighbors.
 struct GlowLayer: View {
     let library: DeckLibrary
     let profile: DeckProfile
     let page: DeckPage
     let layout: DeckLayout
-    let origin: CGPoint // canto da área dos botões
+    let origin: CGPoint // corner of the key area
     let flashes: [UUID: Date]
     @State private var moving = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -197,7 +197,7 @@ struct KeyTile: View {
     }
 
     private var filled: Bool { store.library.fillIcons == true }
-    /// Imagem que ocupa a tecla inteira.
+    /// Image that fills the whole key.
     private var art: NSImage? {
         guard filled, store.appTint(key) == nil, key.action.kind == "button", case .image(let h) = store.resolvedIcon(key) else { return nil }
         return store.image(h)
@@ -220,7 +220,7 @@ struct KeyTile: View {
         if let t = v?.text, v?.graph != nil || v?.detail != nil { meter(t, v, c) } else { plain(v, c) }
     }
 
-    /// Medidor: nome em cima, valor grande e, embaixo, o gráfico (desenhado atrás) ou a barra.
+    /// Meter: name on top, large value and, below, the graph (drawn behind) or the bar.
     private func meter(_ t: String, _ v: LiveValue?, _ c: Color) -> some View {
         VStack(spacing: size * 0.01) {
             if key.showTitle { Text(store.title(key)).font(.system(size: max(9, size * 0.12), weight: .medium)).foregroundStyle(.white.opacity(0.8)) }
@@ -253,10 +253,10 @@ struct KeyTile: View {
     }
 }
 
-/// Mesmo desenho de Graph, em DeckScreen.kt: o ponto mais novo fica à direita.
+/// Same drawing as Graph, in DeckScreen.kt: the newest point is on the right.
 struct GraphView: View {
     let points: [Double], bars: Bool, color: Color
-    var area: CGFloat = 0.42 // parte da altura que o gráfico usa
+    var area: CGFloat = 0.42 // share of the height the graph uses
     var body: some View {
         Canvas { ctx, s in
             let n = Vitals.points, step = s.width / CGFloat(n - 1), area = s.height * area
@@ -304,13 +304,13 @@ struct VibePicker: View {
                 Button { store.updateProfile { $0.vibe = v.id } } label: {
                     HStack(spacing: 8) {
                         VibeChip(vibe: v).frame(width: 34, height: 22)
-                        if on { Text(v.name).fontWeight(.medium) }
+                        if on { Text(L(v.name)).fontWeight(.medium) }
                     }
                     .padding(5).padding(.trailing, on ? 6 : 0)
                     .background(RoundedRectangle(cornerRadius: 10).fill(on ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Vibe \(v.name)").accessibilityLabel("Vibe \(v.name)").accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).help(L(v.name)).accessibilityLabel(L(v.name)).accessibilityAddTraits(on ? .isSelected : [])
             }
         }.animation(.snappy(duration: 0.2), value: store.editing.vibe)
     }
@@ -323,21 +323,21 @@ struct PageBar: View {
         HStack(spacing: 8) {
             if page.isFolder {
                 Button { store.openPage(store.editing.pages.first { $0.keys.values.contains { $0.action == .folder(page.id) } }?.id ?? store.editing.mainPages[0].id) } label: {
-                    HStack(spacing: 6) { GlyphView(name: "left", size: 14); Text("Sair da pasta") }
+                    HStack(spacing: 6) { GlyphView(name: "left", size: 14); Text(L("Leave folder")) }
                 }
-                TextField("Nome da pasta", text: Binding(get: { page.name }, set: { n in store.updatePage(coalesce: true) { $0.name = n } })).textFieldStyle(.roundedBorder).frame(width: 160)
+                TextField(L("Folder name"), text: Binding(get: { page.name }, set: { n in store.updatePage(coalesce: true) { $0.name = n } })).textFieldStyle(.roundedBorder).frame(width: 160)
             } else {
                 ForEach(Array(store.editing.mainPages.enumerated()), id: \.element.id) { i, p in
                     Button { store.openPage(p.id) } label: {
                         Text("\(i + 1)").monospacedDigit().frame(width: 30, height: 26)
                             .background(RoundedRectangle(cornerRadius: 7).fill(p.id == page.id ? AnyShapeStyle(.tint.opacity(0.35)) : AnyShapeStyle(.quaternary.opacity(0.6))))
                     }
-                    .buttonStyle(.plain).accessibilityLabel("Página \(i + 1)")
-                    .contextMenu { Button("Excluir página", role: .destructive) { store.removePage(p.id) }.disabled(store.editing.mainPages.count < 2) }
+                    .buttonStyle(.plain).accessibilityLabel(L("Page {0}", i + 1))
+                    .contextMenu { Button(L("Delete Page"), role: .destructive) { store.removePage(p.id) }.disabled(store.editing.mainPages.count < 2) }
                 }
                 Button { store.addPage() } label: { GlyphView(name: "plus", size: 14).frame(width: 30, height: 26).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Nova página").accessibilityLabel("Nova página")
-                if store.editing.activePanel == nil { Button("Adicionar faixa digital") { store.showPanel(true) }.padding(.leading, 12) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help(L("New Page")).accessibilityLabel(L("New Page"))
+                if store.editing.activePanel == nil { Button(L("Add digital strip")) { store.showPanel(true) }.padding(.leading, 12) }
             }
         }.frame(height: 28)
     }

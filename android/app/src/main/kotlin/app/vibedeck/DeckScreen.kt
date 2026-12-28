@@ -48,7 +48,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** Uma onda de luz que nasce na tecla tocada. */
+/** A wave of light that starts at the tapped key. */
 private class Wave(val x: Float, val y: Float, val start: Long)
 
 @Composable
@@ -66,7 +66,7 @@ fun DeckScreen(link: Link, deck: Deck, dim: (Boolean) -> Unit) {
         }
     }
     LaunchedEffect(resting) { dim(resting) }
-    // No modo "Gira junto", o Mac reorganiza a grade para a posição atual.
+    // In auto-rotate mode, the Mac rearranges the grid for the current position.
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     val portrait = conf.screenHeightDp > conf.screenWidthDp
     LaunchedEffect(portrait, link.online) { if (link.online) link.turned(portrait) }
@@ -83,7 +83,7 @@ fun DeckScreen(link: Link, deck: Deck, dim: (Boolean) -> Unit) {
             },
     ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
-            // Mesma divisão de PanelSplit, em Panel.swift.
+            // Same split as PanelSplit, in Panel.swift.
             val p = deck.panel
             val m = with(LocalDensity.current) { (LocalView.current.let { v -> kotlin.math.min(v.width, v.height) } * 0.022f).toDp() }
             val view = @Composable { mod: Modifier -> if (p != null) PanelView(link, deck, p, !resting && link.online, mod.padding(m)) }
@@ -106,9 +106,9 @@ fun DeckScreen(link: Link, deck: Deck, dim: (Boolean) -> Unit) {
         if (!link.online) {
             Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Procurando ${link.macName}…", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    Text("O deck volta sozinho quando o Mac responder.", color = Color(0xCCFFFFFF))
-                    TextButton({ link.leave() }) { Text("Escolher outro Mac") }
+                    Text(L("Looking for {0}…", link.macName), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    Text(L("The deck comes back on its own when your Mac responds."), color = Color(0xCCFFFFFF))
+                    TextButton({ link.leave() }) { Text(L("Choose another Mac")) }
                 }
             }
         }
@@ -117,12 +117,12 @@ fun DeckScreen(link: Link, deck: Deck, dim: (Boolean) -> Unit) {
     if (menu) AlertDialog(
         onDismissRequest = { menu = false },
         title = { Text(link.macName) },
-        text = { Text("Perfil ${deck.profile}. As teclas são configuradas no app do Mac.") },
-        confirmButton = { TextButton({ menu = false }) { Text("Continuar no deck") } },
+        text = { Text(L("Profile: {0}. Set up the keys in the Mac app.", deck.profile)) },
+        confirmButton = { TextButton({ menu = false }) { Text(L("Stay on the deck")) } },
         dismissButton = {
             Row {
-                TextButton({ menu = false; link.forgetMac() }) { Text("Esquecer este Mac") }
-                TextButton({ menu = false; link.leave() }) { Text("Trocar de Mac") }
+                TextButton({ menu = false; link.forgetMac() }) { Text(L("Forget this Mac")) }
+                TextButton({ menu = false; link.leave() }) { Text(L("Switch Mac")) }
             }
         },
     )
@@ -132,12 +132,12 @@ fun DeckScreen(link: Link, deck: Deck, dim: (Boolean) -> Unit) {
 private fun Grid(link: Link, deck: Deck, modifier: Modifier) {
     val waves = remember { mutableStateListOf<Wave>() }
     var now by remember { mutableLongStateOf(0L) }
-    // Só anima enquanto há onda na tela, para poupar bateria e aparelhos antigos.
+    // Only animates while a wave is on screen, to spare the battery and older devices.
     LaunchedEffect(waves.isNotEmpty()) {
         while (waves.isNotEmpty()) withFrameNanos { t -> now = t; waves.removeAll { t - it.start > 1_400_000_000L } }
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        // Mesma conta de DeckLayout, em Model.swift.
+        // Same math as DeckLayout, in Model.swift.
         val g = 0.13f
         val byW = maxWidth.value / (deck.cols + (deck.cols - 1) * g + 0.5f)
         val byH = maxHeight.value / (deck.rows + (deck.rows - 1) * g + 0.36f)
@@ -193,7 +193,7 @@ private fun Grid(link: Link, deck: Deck, modifier: Modifier) {
 private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> Unit) {
     val view = LocalView.current
     val light = Color(key.color)
-    val u = min(h.value, w.value * 1.1f).dp // tecla estreita encolhe o conteúdo
+    val u = min(h.value, w.value * 1.1f).dp // a narrow key shrinks its content
     val shape = RoundedCornerShape(u * 0.2f)
     val tint = key.tint?.let { Color(it) }
     val live = link.live[key.id]
@@ -206,7 +206,7 @@ private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> 
     val liveLevel by rememberUpdatedState(live?.level ?: 0f)
     fun buzz(type: Int) { if (haptics) view.performHapticFeedback(type) }
 
-    // Depois de soltar o fader, espera o Mac confirmar antes de voltar a seguir o valor dele.
+    // After the fader is released, waits for the Mac to confirm before following its value again.
     LaunchedEffect(drag, pressed) { if (!pressed && drag != null) { delay(1200); drag = null } }
 
     val gesture = if (key.kind == "fader") Modifier.pointerInput(key.id) {
@@ -251,7 +251,7 @@ private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> 
             pressed = false
             if (up != null && !held) {
                 wave()
-                // Só teclas com toque duplo esperam pelo segundo toque.
+                // Only keys with a double tap wait for the second tap.
                 val second = if (current.double) withTimeoutOrNull(260) { awaitFirstDown() } else null
                 if (second == null) link.tap(current) else {
                     buzz(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -279,7 +279,7 @@ private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> 
             .border(if (failed) 2.dp else 1.dp, if (failed) SolidColor(Color(0xFFFF5A4F)) else Brush.verticalGradient(listOf(Color(0x33FFFFFF), light.copy(alpha = 0.4f))), shape)
             .semantics {
                 role = Role.Button
-                contentDescription = listOfNotNull(key.title.ifEmpty { "Tecla ${key.slot + 1}" }, live?.text, live?.detail).joinToString(", ")
+                contentDescription = listOfNotNull(key.title.ifEmpty { L("Key {0}", key.slot + 1) }, live?.text, live?.detail).joinToString(", ")
                 onClick { link.tap(key); true }
             }
             .then(gesture),
@@ -294,7 +294,7 @@ private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> 
                 Text(key.title, color = Color.White, fontSize = with(LocalDensity.current) { (u * 0.135f).toSp() }, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp).padding(bottom = h * 0.05f))
             }
-            // A imagem cobre a luz da tecla: toque e estado ligado aparecem por cima.
+            // The image covers the key's light: taps and the on state are drawn over it.
             Box(Modifier.fillMaxSize().background(light.copy(alpha = 0.35f * press)))
             if (live?.on == true) Box(Modifier.fillMaxSize().border(3.dp, light, shape))
             if (failed) Box(Modifier.fillMaxSize().border(3.dp, Color(0xFFFF5A4F), shape))
@@ -312,7 +312,7 @@ private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> 
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 live.level?.let { Box(Modifier.width(w * 0.62f).height(h * 0.04f).clip(CircleShape).background(Color(0x29FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(it).background(light)) } }
             } else if (tint != null) key.img?.let { link.images[it] }?.let {
-                // Ícone de app: sempre inteiro, quadrado e do mesmo tamanho.
+                // App icon: always whole, square and the same size.
                 Image(it, null, Modifier.size(u * (if (!filled) 0.46f else if (key.title.isEmpty()) 0.78f else 0.58f)), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
             } ?: Spacer(Modifier.size(u * 0.46f))
             else Icon(link, key, u * (if (filled) 0.56f else 0.4f))
@@ -322,11 +322,11 @@ private fun Key(link: Link, deck: Deck, key: DeckKey, w: Dp, h: Dp, wave: () -> 
     }
 }
 
-/** Medidor: nome em cima, valor grande e, embaixo, o gráfico ou a barra. Mesmo desenho de KeyTile, em DeckCanvas.swift. */
+/** Meter: name on top, large value and, below, the graph or the bar. Same drawing as KeyTile, in DeckCanvas.swift. */
 @Composable
 private fun Meter(live: LiveValue, text: String, title: String, light: Color, w: Dp, h: Dp) {
     val d = LocalDensity.current
-    // Em tecla estreita o texto encolhe pela largura, para "245 GB livres" caber.
+    // On a narrow key the text shrinks to the width, so "245 GB free" fits.
     val u = min(w.value, h.value).dp
     live.graph?.let { Graph(it, live.bars, light, if (live.detail == null) 0.42f else 0.26f) }
     Column(Modifier.fillMaxSize().padding(horizontal = 4.dp).padding(top = h * 0.08f), horizontalAlignment = Alignment.CenterHorizontally,
@@ -342,7 +342,7 @@ private fun Meter(live: LiveValue, text: String, title: String, light: Color, w:
     }
 }
 
-/** O ponto mais novo fica à direita. */
+/** The newest point is on the right. */
 @Composable
 internal fun Graph(points: List<Float>, bars: Boolean, light: Color, area: Float) = Canvas(Modifier.fillMaxSize()) {
     if (points.isEmpty()) return@Canvas
@@ -383,11 +383,11 @@ private fun Footer(link: Link, deck: Deck, menu: () -> Unit) {
             n != null -> Text(n.text, color = Color(0xFFFFB4A8), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             link.update != null -> {
                 val u = link.update ?: 0
-                Text(if (u < 0) "Nova versão do VibeDeck. Toque para atualizar" else if (u < 100) "Recebendo do Mac… $u%" else "Instalando. Reabra o VibeDeck em seguida",
+                Text(if (u < 0) L("New VibeDeck version. Tap to update") else if (u < 100) L("Receiving from your Mac… {0}%", u) else L("Installing. Reopen VibeDeck afterward"),
                     color = Color(0xFFFFD9A0), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.clip(CircleShape).clickable(enabled = u < 0) { link.startUpdate() }.padding(horizontal = 18.dp, vertical = 6.dp))
             }
             deck.folder -> Text("‹  ${deck.folderName}", color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.clip(CircleShape).clickable { link.back() }.padding(horizontal = 18.dp, vertical = 6.dp))
-            else -> Row(Modifier.clip(CircleShape).clickable(onClickLabel = "Opções", onClick = menu).padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            else -> Row(Modifier.clip(CircleShape).clickable(onClickLabel = L("Options"), onClick = menu).padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(deck.profile + (deck.panel?.name?.takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: ""), color = Color(0x99FFFFFF), style = MaterialTheme.typography.bodySmall)
                 if (deck.pages > 1) repeat(deck.pages) { i -> Box(Modifier.size(if (i == deck.page) 16.dp else 6.dp, 6.dp).clip(CircleShape).background(if (i == deck.page) Color(0xCCFFFFFF) else Color(0x55FFFFFF))) }
             }
@@ -395,13 +395,13 @@ private fun Footer(link: Link, deck: Deck, menu: () -> Unit) {
     }
 }
 
-/** Descanso: relógio discreto que muda de lugar a cada minuto para não marcar a tela. */
+/** Idle screen: a discreet clock that moves every minute to avoid burn-in. */
 @Composable
 private fun Rest(wake: () -> Unit) {
     var minute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000) }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); minute = System.currentTimeMillis() / 60_000 } }
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
-        // Consome o toque: acordar a tela nunca aciona uma tecla.
+        // Consumes the tap: waking the screen never triggers a key.
         awaitEachGesture { awaitFirstDown().consume(); waitForUpOrCancellation()?.consume(); wake() }
     }) {
         val x = ((minute * 37) % 80 - 40) / 100f

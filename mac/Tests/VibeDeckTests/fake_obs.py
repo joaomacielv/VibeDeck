@@ -1,4 +1,4 @@
-"""OBS de mentira: o suficiente do obs-websocket v5 para testar o cliente."""
+"""Fake OBS: just enough of obs-websocket v5 to test the client."""
 import base64, hashlib, json, socket, struct
 srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
 print(srv.getsockname()[1], flush=True)
@@ -22,7 +22,7 @@ while (h := f.read(2)) and len(h) == 2:
     o = json.loads(p)
     if o["op"] == 1: send(2, {"negotiatedRpcVersion": 1}); continue
     r = o["d"]; t = r["requestType"]; ok = True; data = {}
-    if t == "GetSceneList": data = {"currentProgramSceneName": "Tela", "scenes": [{"sceneName": "Fim"}, {"sceneName": "Tela"}]}
+    if t == "GetSceneList": data = {"currentProgramSceneName": "Screen", "scenes": [{"sceneName": "End"}, {"sceneName": "Screen"}]}
     elif t == "GetSpecialInputs": data = {"mic1": "Mic/Aux"}
     elif t == "GetInputMute": data = {"inputMuted": True}
     elif t == "ToggleRecord": rec = not rec; send(5, {"eventType": "RecordStateChanged", "eventData": {"outputActive": rec, "outputState": "x"}})

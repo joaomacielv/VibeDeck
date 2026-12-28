@@ -10,10 +10,10 @@ android {
         applicationId = "app.vibedeck"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
     }
-    // Mesma chave em toda versão: o Android recusa uma atualização assinada por outra pessoa.
+    // Same key in every version: Android refuses an update signed by someone else.
     val keystore = rootProject.file("signing/vibedeck.keystore")
     if (keystore.exists()) signingConfigs.getByName("debug") { storeFile = keystore }
     buildTypes {
@@ -21,11 +21,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // App instalado direto pelo Mac, fora da loja: a chave local basta.
+            // Installed straight from the Mac, outside any store: the local key is enough.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
     buildFeatures { compose = true }
+    // Translations shared with the Mac app.
+    sourceSets.getByName("main").assets.directories.add(rootProject.file("../i18n").path)
 }
 
 dependencies {
@@ -36,4 +38,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
+
+// The tests read the translations: changing a text must run them again.
+tasks.withType<Test>().configureEach { inputs.dir(rootProject.file("../i18n")).withPropertyName("i18n") }

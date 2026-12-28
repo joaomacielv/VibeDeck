@@ -8,7 +8,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Cifra o segredo do pareamento com uma chave do Android Keystore, que nunca sai do aparelho. */
+/** Encrypts the pairing secret with an Android Keystore key that never leaves the device. */
 object Vault {
     private const val ALIAS = "vibedeck"
 

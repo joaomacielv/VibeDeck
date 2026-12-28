@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Ícones próprios do VibeDeck: traços numa grade 24×24, em sintaxe de path SVG.
-/// O Mac desenha e envia o mesmo path ao celular, então os dois lados ficam idênticos.
+/// VibeDeck's own icons: strokes on a 24×24 grid, in SVG path syntax.
+/// The Mac draws them and sends the same path to the phone, so both sides look identical.
 enum Glyphs {
     private static func dot(_ x: Double, _ y: Double, _ r: Double) -> String {
         "M\(x - r) \(y)A\(r) \(r) 0 0 1 \(x + r) \(y)A\(r) \(r) 0 0 1 \(x - r) \(y)Z"
@@ -121,11 +121,12 @@ struct GlyphView: View {
             .applying(CGAffineTransform(scaleX: size / 24, y: size / 24))
             .stroke(style: StrokeStyle(lineWidth: weight * size / 24, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
+            .environment(\.layoutDirection, .leftToRight) // play, next and the like are not mirrored
             .accessibilityHidden(true)
     }
 }
 
-/// Subconjunto de path SVG usado pelos ícones: M L H V C A Z, coordenadas absolutas.
+/// Subset of SVG path used by the icons: M L H V C A Z, absolute coordinates.
 enum SVGPath {
     static func parse(_ d: String) -> Path {
         var path = Path()
@@ -159,7 +160,7 @@ enum SVGPath {
                 p = end
             default: break
             }
-            if scanner.currentIndex == before { break } // entrada inválida: não trava
+            if scanner.currentIndex == before { break } // invalid input: does not hang
         }
         return path
     }
@@ -172,7 +173,7 @@ enum SVGPath {
         let h = sqrt(max(0, r * r - d * d / 4)) * (large == sweep ? -1 : 1)
         let c = CGPoint(x: (a.x + b.x) / 2 - dy / d * h, y: (a.y + b.y) / 2 + dx / d * h)
         let start = atan2(a.y - c.y, a.x - c.x), end = atan2(b.y - c.y, b.x - c.x)
-        // Em coordenadas com y para baixo, sweep=1 do SVG é clockwise=false no Path.
+        // In y-down coordinates, SVG sweep=1 is clockwise=false in Path.
         path.addArc(center: c, radius: r, startAngle: .radians(start), endAngle: .radians(end), clockwise: !sweep)
     }
 }

@@ -10,17 +10,17 @@ import Testing
 private func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
 private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0) }) }
 
-/// Vetores iguais aos de android/app/src/test: garantem que os dois lados falam a mesma língua.
+/// Same vectors as in android/app/src/test: they make sure both sides speak the same language.
 @Test func cryptoVectors() throws {
     let th = DeckCrypto.transcript(commit: Data(repeating: 1, count: 32), mac: Data(repeating: 2, count: 65), phone: Data(repeating: 3, count: 65))
     let k = DeckCrypto.hkdf(Data(0..<32), th, "c2s")
     var ch = SealedChannel(send: k, recv: k)
-    _ = try ch.seal(Data("um".utf8))
-    let got = [hex(th), DeckCrypto.code(th), hex(k), hex(DeckCrypto.proof(Data(0..<32), "phone", th)), hex(try ch.seal(Data("dois".utf8)))]
-    #expect(got == ["478394c99590c53539fbb479a93dec8849455fea71c5b6aa407122cf4a42d72f", "818196", "7e32c45db8931f1f563329539088779647bcee1da798d70b9d2500b986efd42f", "e71bc3892595bca9acf1904568d8dcc2d710b9cc6258d7833d6b418ca4b2db56", "654e1fd775bf0306dd895b131807f1c0d67cd57b"])
+    _ = try ch.seal(Data("one".utf8))
+    let got = [hex(th), DeckCrypto.code(th), hex(k), hex(DeckCrypto.proof(Data(0..<32), "phone", th)), hex(try ch.seal(Data("two".utf8)))]
+    #expect(got == ["478394c99590c53539fbb479a93dec8849455fea71c5b6aa407122cf4a42d72f", "818196", "7e32c45db8931f1f563329539088779647bcee1da798d70b9d2500b986efd42f", "e71bc3892595bca9acf1904568d8dcc2d710b9cc6258d7833d6b418ca4b2db56", "755619c02382a32c042f0e44a54cbbfb01c3b1"])
 }
 
-/// Simula o celular com as mesmas primitivas.
+/// Simulates the phone with the same primitives.
 @Test func handshakeAgreesAndResistsAttacks() throws {
     typealias Key = P256.KeyAgreement.PrivateKey
     let mac = Key(), phone = Key(), eve = Key()
@@ -29,21 +29,21 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
     let ss = try DeckCrypto.agree(phone, mac.publicKey.x963Representation)
     #expect(ss == h.shared)
 
-    // Trocar a chave depois do compromisso é recusado.
+    // Changing the key after the commitment is refused.
     #expect(Handshake(key: mac, commit: commit, phone: eve.publicKey.x963Representation) == nil)
 
-    // Intermediário: cada lado vê um resumo diferente, então a prova de um não serve ao outro.
+    // Middleman: each side sees a different digest, so one's proof is useless to the other.
     let secret = h.newSecret
     let evePub = eve.publicKey.x963Representation
     let withEve = try #require(Handshake(key: mac, commit: DeckCrypto.sha256(evePub), phone: evePub))
     let phoneSees = DeckCrypto.transcript(commit: commit, mac: evePub, phone: pub)
     #expect(DeckCrypto.validProof(DeckCrypto.proof(secret, "phone", h.transcript), secret, "phone", h.transcript))
     #expect(!DeckCrypto.validProof(DeckCrypto.proof(secret, "phone", phoneSees), secret, "phone", withEve.transcript))
-    #expect(!DeckCrypto.validProof(DeckCrypto.proof(secret, "phone", h.transcript), secret, "mac", h.transcript)) // reflexão
+    #expect(!DeckCrypto.validProof(DeckCrypto.proof(secret, "phone", h.transcript), secret, "mac", h.transcript)) // reflection
 
-    // Quem rouba o segredo depois não abre a conversa gravada sem a chave descartável.
+    // Whoever steals the secret later cannot open the recorded conversation without the throwaway key.
     var real = h.sessionChannel(secret)
-    let recorded = try real.seal(Data("segredo".utf8))
+    let recorded = try real.seal(Data("secret".utf8))
     let k = DeckCrypto.hkdf(secret, h.transcript, "s2c")
     var thief = SealedChannel(send: k, recv: k)
     #expect(throws: (any Error).self) { try thief.open(recorded) }
@@ -63,8 +63,8 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
 @Test func replayIsRejected() throws {
     let k = SymmetricKey(size: .bits256)
     var a = SealedChannel(send: k, recv: k), b = SealedChannel(send: k, recv: k)
-    let m = try a.seal(Data("oi".utf8))
-    #expect(try b.open(m) == Data("oi".utf8))
+    let m = try a.seal(Data("hi".utf8))
+    #expect(try b.open(m) == Data("hi".utf8))
     #expect(throws: (any Error).self) { try b.open(m) }
 }
 
@@ -76,7 +76,7 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
 }
 
 @Test func urls() {
-    #expect(ActionRunner.normalizedURL("exemplo.com")?.absoluteString == "https://exemplo.com")
+    #expect(ActionRunner.normalizedURL("example.com")?.absoluteString == "https://example.com")
     #expect(ActionRunner.normalizedURL("localhost:3000")?.absoluteString == "http://localhost:3000")
     #expect(ActionRunner.normalizedURL("mailto:a@b.c")?.scheme == "mailto")
     #expect(ActionRunner.normalizedURL("  ") == nil)
@@ -96,7 +96,7 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
     s.redo()
     #expect(s.page.keys[3]?.action == .counter)
     s.addFolder(at: 5)
-    if case .folder(let id) = s.page.keys[5]?.action { #expect(s.editing.page(id)?.keys[0]?.action == .back) } else { Issue.record("sem pasta") }
+    if case .folder(let id) = s.page.keys[5]?.action { #expect(s.editing.page(id)?.keys[0]?.action == .back) } else { Issue.record("no folder") }
     s.save()
     #expect(DeckStore(folder: dir).library == s.library)
 }
@@ -105,14 +105,14 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
     let dir = FileManager.default.temporaryDirectory.appending(path: "vd-\(UUID())")
     defer { try? FileManager.default.removeItem(at: dir) }
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    try Data("lixo".utf8).write(to: dir.appending(path: "deck.json"))
+    try Data("junk".utf8).write(to: dir.appending(path: "deck.json"))
     _ = DeckStore(folder: dir)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).contains { $0.hasPrefix("deck-ilegivel") })
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).contains { $0.hasPrefix("deck-unreadable") })
 }
 
 @Test func shellReportsFailure() async throws {
     try await ActionRunner.run(.shell("true"))
-    await #expect(throws: ActionError.self) { try await ActionRunner.run(.shell("echo ruim >&2; exit 3")) }
+    await #expect(throws: ActionError.self) { try await ActionRunner.run(.shell("echo bad >&2; exit 3")) }
 }
 
 @Test func dragPayloadSurvivesBecomingURL() {
@@ -122,14 +122,14 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
         #expect(URL(string: s).map(DragPayload.read) == .action(a))
     }
     #expect(DragPayload.read(URL(string: DragPayload.slot(7))!) == .slot(7))
-    #expect(DragPayload.read(URL(string: "https://exemplo.com/a")!) == .action(.openURL("https://exemplo.com/a")))
+    #expect(DragPayload.read(URL(string: "https://example.com/a")!) == .action(.openURL("https://example.com/a")))
     #expect(DragPayload.read(URL(fileURLWithPath: "/Applications/Safari.app")) == .action(.openApp(path: "/Applications/Safari.app")))
 }
 
 @Test func oldDeckFilesStillOpen() throws {
-    let json = #"{"profiles":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"A","vibe":"mare","rows":3,"cols":5,"linkedApps":[],"pages":[]}],"restMinutes":5,"haptics":true}"#
+    let json = #"{"profiles":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"A","vibe":"tide","rows":3,"cols":5,"linkedApps":[],"pages":[]}],"restMinutes":5,"haptics":true}"#
     let lib = try JSONDecoder().decode(DeckLibrary.self, from: Data(json.utf8))
-    #expect(lib.shape == nil && lib.profiles[0].vibe == "mare")
+    #expect(lib.shape == nil && lib.profiles[0].vibe == "tide")
 }
 
 @Test func layoutsStayInsideTheScreen() {
@@ -151,7 +151,7 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
 }
 
 @Test func obsConversation() async throws {
-    #expect(OBSClient.auth(password: "senha", salt: "sal", challenge: "desafio") == "ciSSFQ3aQQTnX11BzqewjmKrO9htMbnV2ikpkFYOIhU=")
+    #expect(OBSClient.auth(password: "password", salt: "salt", challenge: "challenge") == "zTM5ki6L2vVvBQiTG9ckH1Lh64AbnCf6XZ226UmnkIA=")
     let p = Process(), out = Pipe()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
     p.arguments = [URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "fake_obs.py").path]
@@ -163,11 +163,11 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
     func until(_ ok: () -> Bool) async throws { for _ in 0..<100 where !ok() { try await Task.sleep(for: .milliseconds(30)) }; #expect(ok()) }
     o.connect(URL(string: "ws://127.0.0.1:\(port)")!)
     try await until { o.active.contains(.micMute) }
-    #expect(o.scenes == ["Tela", "Fim"] && o.scene == "Tela")
+    #expect(o.scenes == ["Screen", "End"] && o.scene == "Screen")
     try await o.run(.record)
     try await until { o.active.contains(.record) }
     try await o.show(name: "", index: 1)
-    try await until { o.scene == "Fim" }
+    try await until { o.scene == "End" }
     await #expect(throws: ActionError.self) { try await o.show(name: "", index: 7) }
     await #expect(throws: ActionError.self) { try await o.run(.saveReplay) }
 }
@@ -198,8 +198,8 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
 
 @Test func diskSizesReadLikeFinder() {
     #expect(DiskInfo.size(245.3e9) == "245 GB")
-    #expect(DiskInfo.size(4.26e9) == "4,3 GB")
-    #expect(DiskInfo.size(1.5e12) == "1,5 TB")
+    #expect(DiskInfo.size(4.26e9) == "4.3 GB")
+    #expect(DiskInfo.size(1.5e12) == "1.5 TB")
 }
 
 @Test func meterHistoryIsBounded() {
@@ -256,7 +256,7 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
     let mp4 = dir.appending(path: "media/\(h).mp4")
     let length = try await AVURLAsset(url: mp4).load(.duration).seconds
     #expect(h.count == 32 && abs(length - 1) < 0.25)
-    // O MP4 passa de novo pelo caminho de vídeo.
+    // The MP4 goes through the video path again.
     let again = try await MediaImport.convert(mp4, into: dir.appending(path: "media"))
     #expect(again.count == 32)
 }
@@ -287,7 +287,7 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
 
 @Test func readyStripsAreValid() {
     let all = DeckStrip.ready, apps = all.flatMap(\.apps)
-    #expect(Set(apps).count == apps.count) // um app nunca disputa duas faixas
+    #expect(Set(apps).count == apps.count) // an app never competes for two strips
     for s in all {
         #expect(Glyphs.all.contains { $0.name == s.glyph } && (1...DeckPanel.maxItems).contains(s.items.count) && s.items.allSatisfy { DeckPanel.accepts($0.action) })
         for k in s.items { if case .glyph(let g) = k.icon { #expect(Glyphs.all.contains { $0.name == g }) } }
@@ -295,8 +295,8 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
 }
 
 @Test func nowPlayingParsing() {
-    let r = NowPlaying.parse("playing\n61,5\n200000\nhttps://i.scdn.co/image/x\nBanda\nCanção\nde duas linhas", milliseconds: true)
-    #expect(r?.playing == true && r?.position == 61.5 && r?.duration == 200 && r?.artist == "Banda" && r?.track == "Canção\nde duas linhas")
+    let r = NowPlaying.parse("playing\n61,5\n200000\nhttps://i.scdn.co/image/x\nBand\nSong\non two lines", milliseconds: true)
+    #expect(r?.playing == true && r?.position == 61.5 && r?.duration == 200 && r?.artist == "Band" && r?.track == "Song\non two lines")
     #expect(NowPlaying.parse("", milliseconds: true) == nil)
     #expect(NowPlaying.trusted(URL(string: "https://i.scdn.co/image/x")!))
     #expect(!NowPlaying.trusted(URL(string: "https://scdn.co.evil.com/x")!) && !NowPlaying.trusted(URL(string: "http://i.scdn.co/x")!) && !NowPlaying.trusted(URL(string: "https://evilscdn.co/x")!))
@@ -310,33 +310,87 @@ private func hex(_ k: SymmetricKey) -> String { hex(k.withUnsafeBytes { Data($0)
     s.frontAppChanged("com.tinyspeck.slackmacgap")
     #expect(s.strip?.name == "Slack" && s.activeID == own)
     s.frontAppChanged("com.google.Chrome")
-    #expect(s.strip?.name == "Navegador")
+    #expect(s.strip?.name == "Browser")
     s.frontAppChanged("com.apple.finder")
     #expect(s.strip == nil)
-    // Escolha feita à mão volta quando o app não tem faixa própria.
-    let focus = s.library.strips!.first { $0.name == "Foco" }!
+    // A choice made by hand comes back when the app has no strip of its own.
+    let focus = s.library.strips!.first { $0.name == "Focus" }!
     s.selectStrip(focus.id)
     s.frontAppChanged("com.spotify.client")
-    #expect(s.strip?.name == "Música")
+    #expect(s.strip?.name == "Music")
     s.frontAppChanged("com.apple.finder")
-    #expect(s.strip?.name == "Foco")
+    #expect(s.strip?.name == "Focus")
     s.mutate { $0.autoStrips = false }
     s.frontAppChanged("com.spotify.client")
-    #expect(s.strip?.name == "Foco")
+    #expect(s.strip?.name == "Focus")
     s.removeStrip()
-    #expect(s.strip == nil && s.library.strips?.contains { $0.name == "Foco" } == false)
+    #expect(s.strip == nil && s.library.strips?.contains { $0.name == "Focus" } == false)
 }
 
 @Test func hiddenStripsCostNothingButTimersKeepRunning() {
     let dir = FileManager.default.temporaryDirectory.appending(path: "vd-\(UUID())")
     defer { try? FileManager.default.removeItem(at: dir) }
     let s = DeckStore(folder: dir)
-    let focus = s.library.strips!.first { $0.name == "Foco" }!, system = s.library.strips!.first { $0.name == "Sistema" }!
+    let focus = s.library.strips!.first { $0.name == "Focus" }!, system = s.library.strips!.first { $0.name == "System" }!
     s.selectStrip(focus.id)
     s.toggleTimer(focus.items[0].id, minutes: 25)
     s.selectStrip(nil)
-    #expect(s.live[focus.items[0].id.uuidString]?.on == true) // em andamento, fora da tela
+    #expect(s.live[focus.items[0].id.uuidString]?.on == true) // running, off screen
     #expect(s.live[focus.items[1].id.uuidString] == nil && s.live[system.items[0].id.uuidString] == nil)
     s.selectStrip(system.id)
     #expect(s.live[system.items[0].id.uuidString] != nil)
+}
+
+@Test func everyTextHasATranslation() throws {
+    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/VibeDeck").standardizedFileURL
+    let re = #/\bL\("((?:[^"\\]|\\.)*)"/#
+    var keys = Set(Vibe.all.map(\.name)), n = 0
+    for case let f as URL in FileManager.default.enumerator(at: src, includingPropertiesForKeys: nil)! where f.pathExtension == "swift" {
+        for m in try String(contentsOf: f, encoding: .utf8).matches(of: re) {
+            keys.insert(String(m.1).replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\\"", with: "\"")); n += 1
+        }
+    }
+    #expect(n > 300)
+    func holes(_ s: String) -> [String] { s.matches(of: #/\{\d\}/#).map { String($0.0) }.sorted() }
+    let codes = AppLanguage.available(in: i18n)
+    #expect(codes.count >= 12)
+    for c in codes {
+        let table = try #require(AppLanguage.load(c, from: i18n))
+        #expect(keys.filter { table[$0]?.isEmpty != false }.sorted() == [], "\(c)")
+        // Every language takes the same values.
+        #expect(table.filter { holes($0.key) != holes($0.value) }.isEmpty, "\(c)")
+    }
+}
+
+/// Visible text written straight in the code, without going through L().
+@Test func noVisibleTextSkipsTranslation() throws {
+    let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/VibeDeck").standardizedFileURL
+    let direct = #/(?:Text|Button|Toggle|Label|Picker|TextField|Section|ActionError|help|navigationTitle|name:|hint:|title:)\s*\(?\s*"((?:\p{Lu}| )[^"\n]*\p{Ll}{3,}[^"\n]*)"/#
+    let names = Set(["English (US)", "Mission Control", "Zoom", "Slack", "Discord", "Xcode", "CapCut", "VibeDeck", "Glass", "Emoji"])
+        .union(Vibe.all.map(\.name))
+    var found: [String] = []
+    for case let f as URL in FileManager.default.enumerator(at: views, includingPropertiesForKeys: nil)! where f.pathExtension == "swift" && f.lastPathComponent != "LanguageView.swift" {
+        for m in try String(contentsOf: f, encoding: .utf8).matches(of: direct) where !names.contains(String(m.1)) && !m.1.contains("\\(") { found.append("\(f.lastPathComponent): \(m.1)") }
+    }
+    #expect(found == [])
+}
+
+private let i18n = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../i18n").standardizedFileURL
+
+@Test func languages() {
+    defer { AppLanguage.preview("en", from: nil) }
+    #expect(DeckLibrary.starter.profiles[0].name == "Everyday" && L("{0} columns", 7) == "7 columns" && DiskInfo.size(1.5e9) == "1.5 GB")
+    #expect(AppLanguage.resolve(.english).code == "en" && !AppLanguage.rightToLeft)
+    AppLanguage.preview("pt", from: i18n)
+    #expect(DeckLibrary.starter.profiles[0].name == "Dia a dia" && L("{0} columns", 7) == "7 colunas" && DiskInfo.size(1.5e9) == "1,5 GB")
+    #expect(L("not in the table {0}", 1) == "not in the table 1")
+    AppLanguage.preview("ar", from: i18n)
+    #expect(AppLanguage.rightToLeft && 1.5.formatted(.number.locale(AppLanguage.locale)).contains("1"))
+}
+
+@Test func systemLanguageFindsItsTranslation() {
+    let have = AppLanguage.available(in: i18n)
+    let want = ["en-US": "en", "pt-BR": "pt", "pt-PT": "pt", "es-419": "es", "fr-CA": "fr", "de-AT": "de", "it": "it", "ja-JP": "ja", "ko-KR": "ko", "ru-RU": "ru",
+                "hi-IN": "hi", "ar-EG": "ar", "zh-Hans-CN": "zh-Hans", "zh-CN": "zh-Hans", "zh-Hant-TW": "zh-Hant", "zh-HK": "zh-Hant", "sw-KE": "en"]
+    for (tag, code) in want { #expect(AppLanguage.match(tag, have) == code, "\(tag)") }
 }

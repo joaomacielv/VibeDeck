@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A faixa como o celular mostra. Mesmo desenho de Panel.kt.
+/// The strip as the phone shows it. Same drawing as Panel.kt.
 struct PanelTile: View {
     @EnvironmentObject var store: DeckStore
     let panel: DeckPanel, vibe: Vibe, size: CGSize
@@ -17,7 +17,7 @@ struct PanelTile: View {
             case .glow: LinearGradient(colors: [Color(hex: vibe.keys[0]).opacity(0.1), Color(hex: vibe.keys[1]).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .aurora, .waves: Ambient(waves: panel.background == .waves, colors: vibe.keys.map { Color(hex: $0) })
             case .video:
-                if let m = panel.media { LoopingVideo(url: store.mediaURL(m), playing: store.animating).id(m) } else { Text("Escolha um vídeo ou GIF").foregroundStyle(.secondary) }
+                if let m = panel.media { LoopingVideo(url: store.mediaURL(m), playing: store.animating).id(m) } else { Text(L("Choose a video or GIF")).foregroundStyle(.secondary) }
             }
             if panel.background == .video, !panel.items.isEmpty { Color.black.opacity(0.35) }
             VStack(spacing: 0) {
@@ -47,7 +47,7 @@ private struct PanelItem: View {
         else { info(v, u, text) }
     }
 
-    /// Atalho dentro da faixa: ícone em cima, nome embaixo; acende quando está ligado.
+    /// Shortcut inside the strip: icon on top, name below; lights up when it is on.
     private func button(_ v: LiveValue?, _ u: CGFloat) -> some View {
         VStack(spacing: u * 0.08) {
             IconView(icon: store.resolvedIcon(key), size: u * 0.38)
@@ -85,7 +85,7 @@ private struct PanelItem: View {
                 if let text { Text(text).font(.system(size: u * 0.28, weight: .bold)).monospacedDigit().minimumScaleFactor(0.6) }
                 else if v?.on == true { Circle().fill(color).frame(width: u * 0.12, height: u * 0.12) }
             }
-            // Altura fixa: nomes e valores ficam alinhados entre as infos.
+            // Fixed height: names and values stay aligned across items.
             Group {
             if let g = v?.graph { GraphView(points: g, bars: v?.bars == true, color: color, area: 1) }
             else if let l = v?.level { Capsule().fill(.white.opacity(0.22)).overlay(alignment: .leading) { GeometryReader { Capsule().fill(color).frame(width: $0.size.width * l) } }.frame(height: max(4, u * 0.07)) }
@@ -96,7 +96,7 @@ private struct PanelItem: View {
     }
 }
 
-/// Mesmas contas de Ambient, em Panel.kt.
+/// Same math as Ambient, in Panel.kt.
 struct Ambient: View {
     @EnvironmentObject var store: DeckStore
     let waves: Bool, colors: [Color]
@@ -159,7 +159,7 @@ struct LoopingVideo: NSViewRepresentable {
     static func dismantleNSView(_ v: V, coordinator: ()) { v.player.pause(); v.looper?.disableLooping() }
 }
 
-/// Faixa na prévia: clique para personalizar, arraste a divisória para mudar o tamanho.
+/// Strip in the preview: click to customize, drag the divider to resize.
 struct PanelPreview: View {
     @EnvironmentObject var store: DeckStore
     let panel: DeckPanel, frame: CGRect, area: CGSize
@@ -173,7 +173,7 @@ struct PanelPreview: View {
             .contentShape(Rectangle())
             .onTapGesture { store.selectPanel() }
             .onDrop(of: [.plainText, .url, .fileURL], isTargeted: $over, perform: drop)
-            .accessibilityElement(children: .ignore).accessibilityLabel("Faixa digital, \(Int(panel.share * 100))% da tela").accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: .ignore).accessibilityLabel(L("Digital strip, {0}% of the screen", Int(panel.share * 100))).accessibilityAddTraits(.isButton)
             .accessibilityAction { store.selectPanel() }
             .position(x: frame.midX, y: frame.midY)
         divider
@@ -186,7 +186,7 @@ struct PanelPreview: View {
             Color.clear
             Capsule().fill(.white.opacity(dragging ? 1 : 0.55)).frame(width: row ? 54 : 5, height: row ? 5 : 54)
             if dragging {
-                Text("Faixa \(Int((panel.share * 100).rounded()))%  ·  Botões \(Int(((1 - panel.share) * 100).rounded()))%").font(.callout.weight(.medium)).monospacedDigit()
+                Text(L("Strip {0}%  ·  Keys {1}%", Int((panel.share * 100).rounded()), Int(((1 - panel.share) * 100).rounded()))).font(.callout.weight(.medium)).monospacedDigit()
                     .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(.black.opacity(0.85))).fixedSize()
             }
         }
@@ -198,7 +198,7 @@ struct PanelPreview: View {
             let s = panel.share(x: g.location.x / area.width, y: g.location.y / area.height)
             store.updatePanel(coalesce: true) { $0.share = s }
         }.onEnded { _ in dragging = false })
-        .help("Arraste para dividir a tela entre a faixa e os botões")
+        .help(L("Drag to split the screen between the strip and the keys"))
         .position(at)
     }
 
@@ -214,63 +214,63 @@ struct PanelPreview: View {
 
 struct PanelInspector: View {
     @EnvironmentObject var store: DeckStore
-    private static let choices: [(name: String, items: [CatalogItem])] = Catalog.groups.compactMap { g in
+    private static var choices: [(name: String, items: [CatalogItem])] { Catalog.groups.compactMap { g in
         let i = g.items.filter { DeckPanel.accepts($0.action) && !$0.action.isEmptyToggle }
         return i.isEmpty ? nil : (g.name, i)
-    }
+    } }
 
     var body: some View {
         if let p = store.panel(store.editing) {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
-                    Text(store.strip == nil ? "Faixa do perfil" : "Faixa digital").font(.title3.weight(.semibold))
+                    Text(store.strip == nil ? L("Profile strip") : L("Digital strip")).font(.title3.weight(.semibold))
                     Spacer()
-                    Button("Ocultar") { store.showPanel(false) }.help("Tira a faixa deste perfil. A coleção continua guardada.")
+                    Button(L("Hide")) { store.showPanel(false) }.help(L("Removes the strip from this profile. Your collection stays saved."))
                 }
                 if let s = store.strip { StripFields(strip: s) }
-                Field("Espaço na tela") {
-                    HStack { Text("Faixa \(pct(p.share))"); Spacer(); Text("Botões \(pct(1 - p.share))") }.monospacedDigit().fontWeight(.medium)
-                    Slider(value: Binding(get: { p.share }, set: { v in store.updatePanel(coalesce: true) { $0.share = DeckPanel.clamp(v) } }), in: DeckPanel.range).labelsHidden().accessibilityLabel("Tamanho da faixa")
-                    Picker("Tamanho", selection: Binding(get: { p.share }, set: { v in store.updatePanel { $0.share = v } })) {
+                Field(L("Screen space")) {
+                    HStack { Text(L("Strip {0}", pct(p.share))); Spacer(); Text(L("Keys {0}", pct(1 - p.share))) }.monospacedDigit().fontWeight(.medium)
+                    Slider(value: Binding(get: { p.share }, set: { v in store.updatePanel(coalesce: true) { $0.share = DeckPanel.clamp(v) } }), in: DeckPanel.range).labelsHidden().accessibilityLabel(L("Strip size"))
+                    Picker(L("Size"), selection: Binding(get: { p.share }, set: { v in store.updatePanel { $0.share = v } })) {
                         ForEach(DeckPanel.presets, id: \.share) { Text($0.name).tag($0.share) }
                     }.pickerStyle(.segmented).labelsHidden()
-                    Text("Você também pode arrastar a divisória na prévia.").font(.caption).foregroundStyle(.secondary)
+                    Text(L("You can also drag the divider in the preview.")).font(.caption).foregroundStyle(.secondary)
                     FitButton()
                 }
-                Field("Posição") {
-                    Picker("Posição", selection: Binding(get: { p.side }, set: { v in store.updatePanel { $0.side = v } })) { ForEach(PanelSide.allCases, id: \.self) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+                Field(L("Position")) {
+                    Picker(L("Position"), selection: Binding(get: { p.side }, set: { v in store.updatePanel { $0.side = v } })) { ForEach(PanelSide.allCases, id: \.self) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                 }
-                Field("Fundo") {
-                    Picker("Fundo", selection: Binding(get: { p.background }, set: { v in store.updatePanel { $0.background = v } })) { ForEach(PanelBackground.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden()
+                Field(L("Background")) {
+                    Picker(L("Background"), selection: Binding(get: { p.background }, set: { v in store.updatePanel { $0.background = v } })) { ForEach(PanelBackground.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden()
                     if p.background == .video {
                         HStack {
-                            Text(p.mediaName ?? "Nada escolhido").lineLimit(1).truncationMode(.middle)
+                            Text(p.mediaName ?? L("Nothing chosen")).lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            if store.importing { ProgressView().controlSize(.small) } else { Button("Escolher…") { pick() } }
+                            if store.importing { ProgressView().controlSize(.small) } else { Button(L("Choose…")) { pick() } }
                         }
-                        Text("Toca em repetição e sem som, até 30 segundos.").font(.caption).foregroundStyle(.secondary)
+                        Text(L("Loops without sound, up to 30 seconds.")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Field("Infos") {
+                Field(L("Items")) {
                     ForEach(Array(p.items.enumerated()), id: \.element.id) { i, k in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
                                 GlyphView(name: k.action.glyph, size: 16)
-                                TextField(store.title(k), text: Binding(get: { k.title }, set: { v in store.updatePanel(coalesce: true) { q in if let n = q.items.firstIndex(where: { $0.id == k.id }) { q.items[n].title = v } } })).textFieldStyle(.plain).accessibilityLabel("Nome da info")
-                                small("Subir", "left", 90) { store.updatePanel { $0.items.swapAt(i, i - 1) } }.disabled(i == 0)
-                                small("Remover \(store.title(k))", "cross", 0) { store.updatePanel { $0.items.removeAll { $0.id == k.id } } }
+                                TextField(store.title(k), text: Binding(get: { k.title }, set: { v in store.updatePanel(coalesce: true) { q in if let n = q.items.firstIndex(where: { $0.id == k.id }) { q.items[n].title = v } } })).textFieldStyle(.plain).accessibilityLabel(L("Item name"))
+                                small(L("Move up"), "left", 90) { store.updatePanel { $0.items.swapAt(i, i - 1) } }.disabled(i == 0)
+                                small(L("Remove {0}", store.title(k)), "cross", 0) { store.updatePanel { $0.items.removeAll { $0.id == k.id } } }
                             }
                             if k.action.panelOptions {
                                 ActionEditor(action: Binding(get: { k.action }, set: { v in store.updatePanel(coalesce: true) { q in if let n = q.items.firstIndex(where: { $0.id == k.id }) { q.items[n].action = v } } }))
                             }
                         }.padding(10).background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
                     }
-                    if p.items.count < DeckPanel.maxItems { ActionMenu(label: "Adicionar info", groups: Self.choices) { store.addToPanel($0) } }
-                    Text("Arraste medidores da lista à esquerda até a faixa. No celular, deslize o dedo nas infos de volume para ajustar.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if p.items.count < DeckPanel.maxItems { ActionMenu(label: L("Add item"), groups: Self.choices) { store.addToPanel($0) } }
+                    Text(L("Drag meters from the list on the left to the strip. On the phone, slide your finger on a volume item to adjust it.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if store.library.profiles.count > 1 {
                     Divider()
-                    Button(store.strip == nil ? "Usar esta faixa em todos os perfis" : "Mostrar com este tamanho em todos os perfis") { store.copyPanelToAll() }
+                    Button(store.strip == nil ? L("Use this strip in all profiles") : L("Show at this size in all profiles")) { store.copyPanelToAll() }
                 }
             }
         }
@@ -286,13 +286,13 @@ struct PanelInspector: View {
     }
 }
 
-/// Sugere a grade que deixa os botões mais próximos de quadrados no espaço que sobrou.
+/// Suggests the grid that leaves the keys closest to square in the remaining space.
 struct FitButton: View {
     @EnvironmentObject var store: DeckStore
     var body: some View {
         let p = store.editing, best = store.bestCols
         if best != p.cols, best * p.rows >= (p.pages.map(\.keys.count).max() ?? 0) {
-            Button("Ajustar botões ao espaço (\(best)×\(p.rows))") { store.resizeGrid(cols: best, rows: p.rows) }
+            Button(L("Fit keys to the space ({0}×{1})", best, p.rows)) { store.resizeGrid(cols: best, rows: p.rows) }
         }
     }
 }
@@ -302,51 +302,51 @@ private extension DeckAction {
     var panelOptions: Bool { switch self { case .monitor, .clock, .counter, .fader, .media, .system, .obs, .nowPlaying: false; default: true } }
 }
 
-/// Nome e apps de uma faixa da coleção.
+/// Name and apps of a collection strip.
 struct StripFields: View {
     @EnvironmentObject var store: DeckStore
     let strip: DeckStrip
     var body: some View {
-        Field("Nome") {
-            TextField("Nome", text: Binding(get: { strip.name }, set: { v in store.updateStrip { $0.name = v } })).textFieldStyle(.roundedBorder)
+        Field(L("Name")) {
+            TextField(L("Name"), text: Binding(get: { strip.name }, set: { v in store.updateStrip { $0.name = v } })).textFieldStyle(.roundedBorder)
         }
-        Field("Entra sozinha com") {
+        Field(L("Appears automatically with")) {
             ForEach(strip.apps.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }, id: \.self) { id in
                 if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                     HStack {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 22, height: 22)
                         Text(FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: ""))
                         Spacer()
-                        Button("Remover") { store.updateStrip { $0.apps.removeAll { $0 == id } } }.buttonStyle(.link)
+                        Button(L("Remove")) { store.updateStrip { $0.apps.removeAll { $0 == id } } }.buttonStyle(.link)
                     }
                 }
             }
-            Button("Vincular app…") {
+            Button(L("Link App…")) {
                 let o = NSOpenPanel(); o.allowedContentTypes = [.application]; o.directoryURL = URL(fileURLWithPath: "/Applications")
                 if o.runModal() == .OK, let u = o.url, let id = Bundle(url: u)?.bundleIdentifier, !strip.apps.contains(id) { store.updateStrip { $0.apps.append(id) } }
             }
-            Toggle("Trocar de faixa conforme o app em uso", isOn: Binding(get: { store.library.autoStrips != false }, set: { v in store.mutate { $0.autoStrips = v } }))
+            Toggle(L("Change the strip with the app in use"), isOn: Binding(get: { store.library.autoStrips != false }, set: { v in store.mutate { $0.autoStrips = v } }))
         }
-        Button("Excluir da coleção", role: .destructive) { store.removeStrip() }
+        Button(L("Delete from Collection"), role: .destructive) { store.removeStrip() }
     }
 }
 
-/// Coleção de faixas, logo abaixo da prévia.
+/// Strip collection, right below the preview.
 struct StripBar: View {
     @EnvironmentObject var store: DeckStore
     var body: some View {
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    chip(nil, "Do perfil", "grid")
+                    chip(nil, L("From profile"), "grid")
                     ForEach(store.library.strips ?? []) { chip($0.id, $0.name, $0.glyph, $0.apps) }
                 }.padding(.horizontal, 2)
             }.fixedSize(horizontal: false, vertical: true)
             Menu {
-                Button("Em branco") { store.addStrip(DeckStrip(name: "Nova faixa")) }
-                Section("Prontas") { ForEach(DeckStrip.ready, id: \.name) { s in Button(s.name) { store.addStrip(s) } } }
+                Button(L("Blank")) { store.addStrip(DeckStrip(name: L("New strip"))) }
+                Section(L("Ready-made")) { ForEach(DeckStrip.ready, id: \.name) { s in Button(s.name) { store.addStrip(s) } } }
             } label: { GlyphView(name: "plus", size: 16).frame(width: 32, height: 30) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Nova faixa").accessibilityLabel("Nova faixa")
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(L("New strip")).accessibilityLabel(L("New strip"))
         }.frame(maxWidth: 760)
     }
 
@@ -361,6 +361,6 @@ struct StripBar: View {
                 .padding(.horizontal, 9).frame(height: 30)
                 .background(RoundedRectangle(cornerRadius: 9).fill(on ? AnyShapeStyle(.tint.opacity(0.35)) : AnyShapeStyle(.quaternary.opacity(0.5))))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Faixa \(name)").accessibilityLabel("Faixa \(name)").accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(.plain).help(L("Strip: {0}", name)).accessibilityLabel(L("Strip: {0}", name)).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

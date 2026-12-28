@@ -1,4 +1,4 @@
-// Desenha o ícone do app do Mac: quatro teclas, uma acesa.
+// Draws the Mac app icon: four keys, one lit.
 import AppKit
 let out = CommandLine.arguments[1]
 func c(_ h: Int, _ a: CGFloat = 1) -> NSColor { NSColor(srgbRed: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: a) }

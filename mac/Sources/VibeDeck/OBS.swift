@@ -17,12 +17,12 @@ enum OBSCommand: String, Codable, CaseIterable {
     }
     var title: String {
         switch self {
-        case .record: "Gravar"
-        case .pauseRecord: "Pausar gravação"
-        case .stream: "Transmitir"
-        case .virtualCamera: "Câmera virtual"
-        case .saveReplay: "Salvar replay"
-        case .micMute: "Mic do OBS"
+        case .record: L("Record")
+        case .pauseRecord: L("Pause recording")
+        case .stream: L("Stream")
+        case .virtualCamera: L("Virtual camera")
+        case .saveReplay: L("Save replay")
+        case .micMute: L("OBS mic")
         }
     }
     var glyph: String {
@@ -37,7 +37,7 @@ enum OBSCommand: String, Codable, CaseIterable {
     }
 }
 
-/// Fala com o OBS pelo servidor WebSocket que vem com ele (protocolo v5), só neste Mac.
+/// Talks to OBS through its built-in WebSocket server (protocol v5), only on this Mac.
 final class OBSClient: ObservableObject {
     static let shared = OBSClient()
     enum Status: Equatable { case off, connecting, needsPassword, ready }
@@ -62,7 +62,7 @@ final class OBSClient: ObservableObject {
         connect()
     }
 
-    /// Chamado a cada segundo enquanto houver teclas do OBS no deck.
+    /// Called every second while there are OBS keys in the deck.
     func keepAlive() {
         guard status == .off, Date.now.timeIntervalSince(lastTry) > 4,
               !NSRunningApplication.runningApplications(withBundleIdentifier: "com.obsproject.obs-studio").isEmpty else { return }
@@ -82,7 +82,7 @@ final class OBSClient: ObservableObject {
     func disconnect(_ s: Status = .off) {
         task?.cancel()
         task = nil
-        waiting.values.forEach { $0.resume(throwing: ActionError("O OBS desconectou")) }
+        waiting.values.forEach { $0.resume(throwing: ActionError(L("OBS disconnected"))) }
         waiting = [:]
         active = []
         scene = ""
@@ -102,7 +102,7 @@ final class OBSClient: ObservableObject {
                 }
             } catch {
                 guard task === t else { return }
-                // 4009: senha errada.
+                // 4009: wrong password.
                 disconnect(t.closeCode.rawValue == 4009 ? .needsPassword : .off)
             }
         }
@@ -121,7 +121,7 @@ final class OBSClient: ObservableObject {
     private func handle(_ op: Int, _ d: [String: Any]) {
         switch op {
         case 0:
-            var id: [String: Any] = ["rpcVersion": 1, "eventSubscriptions": 1 << 2 | 1 << 3 | 1 << 6] // cenas, entradas, saídas
+            var id: [String: Any] = ["rpcVersion": 1, "eventSubscriptions": 1 << 2 | 1 << 3 | 1 << 6] // scenes, inputs, outputs
             if let a = d["authentication"] as? [String: String] {
                 guard let p = SecretStore.read(Self.account) else { return disconnect(.needsPassword) }
                 id["authentication"] = Self.auth(password: String(decoding: p, as: UTF8.self), salt: a["salt"] ?? "", challenge: a["challenge"] ?? "")
@@ -135,7 +135,7 @@ final class OBSClient: ObservableObject {
             guard let c = waiting.removeValue(forKey: d["requestId"] as? String ?? "") else { return }
             let s = d["requestStatus"] as? [String: Any]
             if s?["result"] as? Bool == true { c.resume(returning: d["responseData"] as? [String: Any] ?? [:]) }
-            else { c.resume(throwing: ActionError(s?["code"] as? Int == 604 ? "Ligue o buffer de replay no OBS" : "O OBS recusou: \(s?["comment"] as? String ?? "ação indisponível agora")")) }
+            else { c.resume(throwing: ActionError(s?["code"] as? Int == 604 ? L("Turn on the replay buffer in OBS") : L("OBS refused: {0}", s?["comment"] as? String ?? L("action not available right now")))) }
         default: break
         }
     }
@@ -156,7 +156,7 @@ final class OBSClient: ObservableObject {
         onChange()
     }
 
-    /// O OBS lista de baixo para cima; aqui fica na ordem em que aparece na janela dele.
+    /// OBS lists from bottom to top; here it is in the order shown in its window.
     private static func names(_ d: [String: Any]) -> [String] {
         (d["scenes"] as? [[String: Any]] ?? []).compactMap { $0["sceneName"] as? String }.reversed()
     }
@@ -177,11 +177,11 @@ final class OBSClient: ObservableObject {
     private func request(_ type: String, _ data: [String: Any] = [:]) async throws -> [String: Any] {
         switch status {
         case .ready: break
-        case .needsPassword: throw ActionError("Falta a senha do OBS no app do Mac")
-        default: throw ActionError("Abra o OBS e ligue o servidor WebSocket")
+        case .needsPassword: throw ActionError(L("Enter the OBS password in the Mac app"))
+        default: throw ActionError(L("Open OBS and turn on its WebSocket server"))
         }
         let id = UUID().uuidString
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.waiting.removeValue(forKey: id)?.resume(throwing: ActionError("O OBS não respondeu")) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.waiting.removeValue(forKey: id)?.resume(throwing: ActionError(L("OBS didn’t respond"))) }
         return try await withCheckedThrowingContinuation { c in
             waiting[id] = c
             write(6, ["requestType": type, "requestId": id, "requestData": data])
@@ -190,16 +190,16 @@ final class OBSClient: ObservableObject {
 
     func run(_ c: OBSCommand) async throws {
         if c == .micMute {
-            guard status != .ready || mic != nil else { throw ActionError("O OBS não tem microfone configurado") }
+            guard status != .ready || mic != nil else { throw ActionError(L("OBS has no microphone set up")) }
             _ = try await request(c.request, ["inputName": mic ?? ""])
         } else { _ = try await request(c.request) }
     }
 
-    /// Sem nome definido, usa a posição na lista de cenas.
+    /// Without a set name, uses the position in the scene list.
     func sceneName(_ name: String, _ index: Int) -> String? { !name.isEmpty ? name : scenes.indices.contains(index) ? scenes[index] : nil }
 
     func show(name: String, index: Int) async throws {
-        if status == .ready, sceneName(name, index) == nil { throw ActionError("O OBS não tem a cena \(index + 1)") }
+        if status == .ready, sceneName(name, index) == nil { throw ActionError(L("OBS has no scene {0}", index + 1)) }
         _ = try await request("SetCurrentProgramScene", ["sceneName": sceneName(name, index) ?? ""])
     }
 }

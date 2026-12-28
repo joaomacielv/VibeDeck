@@ -11,44 +11,44 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text("Conectar celular").font(.title2.weight(.semibold))
+            Text(L("Connect phone")).font(.title2.weight(.semibold))
             HStack(alignment: .top, spacing: 24) {
                 if sharing, let ip, let qr = Self.qr("http://\(ip):\(APKServer.port)\(apk.path)") {
                     Image(nsImage: qr).interpolation(.none).resizable().frame(width: 168, height: 168).padding(10).background(RoundedRectangle(cornerRadius: 14).fill(.white))
-                        .accessibilityLabel("QR code para baixar o app Android")
+                        .accessibilityLabel(L("QR code to download the Android app"))
                 } else if APKServer.apk != nil, ip != nil {
                     Button { apk.start(); sharing = true } label: {
-                        VStack(spacing: 12) { GlyphView(name: "download", size: 34); Text("Instalar ou atualizar\no app no celular").multilineTextAlignment(.center) }
+                        VStack(spacing: 12) { GlyphView(name: "download", size: 34); Text(L("Install or update\nthe app on your phone")).multilineTextAlignment(.center) }
                             .frame(width: 188, height: 188).background(RoundedRectangle(cornerRadius: 14).fill(.quaternary.opacity(0.6))).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
                 VStack(alignment: .leading, spacing: 14) {
-                    step(1, "Coloque o celular no mesmo Wi-Fi deste Mac.")
-                    step(2, APKServer.apk != nil ? "Sem o app no celular, clique em Instalar e aponte a câmera para o código. Use só em uma rede de confiança." : "Instale o VibeDeck.apk no celular.")
-                    step(3, "Abra o app e toque em \(server.macName).")
-                    step(4, "Confira se o mesmo código de 6 dígitos aparece nos dois e aprove em ambos.")
+                    step(1, L("Put your phone on the same Wi-Fi as this Mac."))
+                    step(2, APKServer.apk != nil ? L("If the app isn’t on your phone yet, click Install and point the camera at the code. Only do this on a network you trust.") : L("Install VibeDeck.apk on your phone."))
+                    step(3, L("Open the app and tap {0}.", server.macName))
+                    step(4, L("Check that both show the same 6-digit code, then approve on both."))
                 }
             }
             if let ip {
-                HStack { Text("O Mac não apareceu no celular? Digite este endereço no app:").foregroundStyle(.secondary); Text(ip).monospaced().textSelection(.enabled) }.font(.callout)
-            } else { Text("Este Mac está sem rede local. Conecte-se ao Wi-Fi para continuar.").foregroundStyle(.orange) }
+                HStack { Text(L("Mac not showing on your phone? Enter this address in the app:")).foregroundStyle(.secondary); Text(ip).monospaced().textSelection(.enabled) }.font(.callout)
+            } else { Text(L("This Mac has no local network. Connect to Wi-Fi to continue.")).foregroundStyle(.orange) }
             if !server.devices.isEmpty {
                 Divider()
                 ForEach(server.devices) { d in
                     HStack {
                         GlyphView(name: "phone", size: 20)
                         Text(d.name)
-                        Text(server.clients.contains { $0.deviceID == d.id } ? "conectado agora" : "visto \(d.lastSeen.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary)
+                        Text(server.clients.contains { $0.deviceID == d.id } ? L("connected now") : L("seen {0}", d.lastSeen.formatted(.relative(presentation: .named).locale(AppLanguage.locale)))).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Esquecer") { server.forget(d) }
+                        Button(L("Forget")) { server.forget(d) }
                     }
                 }
             }
-            Text("Novos celulares só podem parear enquanto esta janela estiver aberta. Quem ficar 30 dias sem conectar é esquecido.").font(.caption).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("Pronto") { dismiss() }.keyboardShortcut(.defaultAction) }
+            Text(L("New phones can only pair while this window is open. Phones that don’t connect for 30 days are forgotten.")).font(.caption).foregroundStyle(.secondary)
+            HStack { Spacer(); Button(L("Done")) { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         .padding(26).frame(width: 620)
-        // Tempo para um download em andamento terminar depois de fechar a janela.
+        // Time for a running download to finish after the window closes.
         .onDisappear { let s = apk; DispatchQueue.main.asyncAfter(deadline: .now() + 60) { s.stop() } }
     }
 
@@ -72,12 +72,12 @@ struct PairView: View {
     let request: PairRequest
     var body: some View {
         VStack(spacing: 18) {
-            Text("\(request.deviceName) quer controlar este Mac").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+            Text(L("{0} wants to control this Mac", request.deviceName)).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(request.code.prefix(3) + " " + request.code.suffix(3)).font(.system(size: 46, weight: .semibold)).monospacedDigit().textSelection(.enabled)
-            Text("Aprove só se o celular na sua mão mostrar este mesmo código.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(L("Approve only if the phone in your hand shows this same code.")).foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack {
-                Button("Recusar", role: .cancel) { server.answerPairing(request, accept: false) }
-                Button("O código é igual, aprovar") { server.answerPairing(request, accept: true) }.buttonStyle(.borderedProminent)
+                Button(L("Decline"), role: .cancel) { server.answerPairing(request, accept: false) }
+                Button(L("Codes match, approve")) { server.answerPairing(request, accept: true) }.buttonStyle(.borderedProminent)
             }.controlSize(.large)
         }.padding(30).frame(width: 420).interactiveDismissDisabled()
     }

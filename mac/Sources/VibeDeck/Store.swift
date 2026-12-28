@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 import SwiftUI
 
-/// Estado ao vivo de uma tecla (relógio, medidor, mudo…).
+/// Live state of a key (clock, meter, mute…).
 struct LiveValue: Equatable {
     var text: String?
     var detail: String?
@@ -26,20 +26,23 @@ final class DeckStore: ObservableObject {
     static let shared = DeckStore()
 
     @Published private(set) var library: DeckLibrary
-    /// Perfil aberto no editor.
+    /// Profile open in the editor.
     @Published private(set) var editingID: UUID
-    /// Perfil que está no celular (pode mudar sozinho conforme o app em uso).
+    /// Profile on the phone (may change on its own with the app in use).
     @Published private(set) var activeID: UUID
     @Published var pageID: UUID
     @Published var selected: Int? { didSet { if selected != nil { panelSelected = false } } }
     @Published var panelSelected = false
     @Published private(set) var importing = false
-    /// Só redesenha a janela quando dá para vê-la; o celular recebe os valores do mesmo jeito.
+    @Published private(set) var language = AppLanguage.choice
+    /// Deck just created and not edited yet: the ready-made names can change language.
+    private var fresh = false
+    /// Only redraws the window when it can be seen; the phone gets the values either way.
     private(set) var live: [String: LiveValue] = [:] { willSet { if windowVisible { objectWillChange.send() } } }
     @Published private(set) var windowVisible = true
-    /// Aurora, ondas e vídeo da prévia só se movem com o VibeDeck em uso. No celular nunca param.
+    /// Aurora, waves and the preview video only move while VibeDeck is in use. On the phone they never stop.
     @Published private(set) var animating = true
-    /// Teclas acionadas agora há pouco, para o editor acender junto com o celular.
+    /// Keys triggered just now, so the editor lights up together with the phone.
     @Published private(set) var flashes: [UUID: Date] = [:]
     @Published private(set) var lastError: String?
     @Published private(set) var axGranted = ActionRunner.accessibilityGranted
@@ -59,7 +62,7 @@ final class DeckStore: ObservableObject {
     private var tintCache: [String: String] = [:]
     private var toggled: Set<UUID> = []
     private var sounds: [UUID: NSSound] = [:]
-    /// Proporção da tela do último celular conectado (lado maior ÷ menor).
+    /// Screen ratio of the last connected phone (longer side ÷ shorter side).
     @Published private(set) var phoneRatio = UserDefaults.standard.object(forKey: "phoneRatio") as? Double ?? 16.0 / 9
     private var faderEcho: [UUID: Date] = [:]
 
@@ -73,13 +76,14 @@ final class DeckStore: ObservableObject {
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.path)
         let file = f.appending(path: "deck.json")
         var lib = DeckLibrary.starter
+        fresh = !FileManager.default.fileExists(atPath: file.path)
         if let d = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode(DeckLibrary.self, from: d), !l.profiles.isEmpty { lib = l } else {
-                // Nunca sobrescreve um arquivo que não conseguimos ler.
-                try? FileManager.default.moveItem(at: file, to: f.appending(path: "deck-ilegivel-\(Int(Date.now.timeIntervalSince1970)).json"))
+                // Never overwrites a file we could not read.
+                try? FileManager.default.moveItem(at: file, to: f.appending(path: "deck-unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
             }
         }
-        // Quem ainda não tem a coleção começa com as faixas prontas.
+        // Whoever has no collection yet starts with the ready-made strips.
         if lib.strips == nil { lib.strips = DeckStrip.ready }
         library = lib
         let p = lib.profiles[0]
@@ -94,6 +98,17 @@ final class DeckStore: ObservableObject {
             offerUpdate(c)
         }
         server.onMessage = { [unowned self] c, m in receive(c, m) }
+    }
+
+    func setLanguage(_ l: AppLanguage) {
+        AppLanguage.choose(l)
+        language = l
+        if fresh, !canUndo {
+            library = .starter
+            library.strips = DeckStrip.ready
+            fresh = false
+            changed()
+        } else { broadcastDeck() }
     }
 
     func start() {
@@ -124,7 +139,7 @@ final class DeckStore: ObservableObject {
 
     private var trackShown: Bool { ((panel(active)?.items ?? []) + active.pages.flatMap { $0.keys.values }).contains { $0.action == .nowPlaying } }
 
-    // MARK: Leitura
+    // MARK: Reading
 
     var editing: DeckProfile { library.profiles.first { $0.id == editingID } ?? library.profiles[0] }
     var active: DeckProfile { library.profiles.first { $0.id == activeID } ?? library.profiles[0] }
@@ -154,14 +169,14 @@ final class DeckStore: ObservableObject {
         }
     }
 
-    /// O nome real da cena aparece quando o OBS conecta.
+    /// The real scene name appears when OBS connects.
     func title(_ k: DeckKey) -> String {
         if k.title.isEmpty, case .obsScene(let n, let i) = k.action, let s = OBSClient.shared.sceneName(n, i) { return s }
         if k.title.isEmpty, case .disk(let p) = k.action, let d = disks.first(where: { $0.path == p }) { return d.name }
         return k.displayTitle
     }
 
-    // MARK: Edição
+    // MARK: Editing
 
     func mutate(coalesce: Bool = false, _ change: (inout DeckLibrary) -> Void) {
         var next = library
@@ -223,7 +238,7 @@ final class DeckStore: ObservableObject {
 
     func save() {
         guard let d = try? JSONEncoder().encode(library) else { return }
-        do { try d.write(to: folder.appending(path: "deck.json"), options: .atomic) } catch { lastError = "Não consegui salvar: \(error.localizedDescription)" }
+        do { try d.write(to: folder.appending(path: "deck.json"), options: .atomic) } catch { lastError = L("Couldn’t save: {0}", error.localizedDescription) }
     }
 
     func place(_ action: DeckAction, at slot: Int) {
@@ -233,11 +248,11 @@ final class DeckStore: ObservableObject {
     }
 
     func addFolder(at slot: Int) {
-        let f = DeckPage(name: "Pasta", isFolder: true, keys: [0: DeckKey(action: .back)])
+        let f = DeckPage(name: L("Folder"), isFolder: true, keys: [0: DeckKey(action: .back)])
         let id = page.id
         updateProfile { p in
             p.pages.append(f)
-            if let i = p.pages.firstIndex(where: { $0.id == id }) { p.pages[i].keys[slot] = DeckKey(title: "Pasta", action: .folder(f.id)) }
+            if let i = p.pages.firstIndex(where: { $0.id == id }) { p.pages[i].keys[slot] = DeckKey(title: L("Folder"), action: .folder(f.id)) }
         }
         selected = slot
     }
@@ -257,9 +272,9 @@ final class DeckStore: ObservableObject {
         selected = free
     }
 
-    // MARK: Faixa digital
+    // MARK: Digital strip
 
-    /// Faixa da coleção que está na tela; nil é a faixa do próprio perfil.
+    /// Collection strip on screen; nil is the profile's own strip.
     @Published private(set) var stripID: UUID?
     private var manualStrip: UUID?
     var strip: DeckStrip? { library.strip(stripID) }
@@ -297,7 +312,7 @@ final class DeckStore: ObservableObject {
         mutate { $0.strips?.removeAll { $0.id == id } }
     }
 
-    /// Deslizar na faixa, no celular, passa pela do perfil e por toda a coleção.
+    /// Swiping on the strip, on the phone, goes through the profile's strip and the whole collection.
     private func cycleStrip(_ d: Int) {
         let all: [UUID?] = [nil] + (library.strips ?? []).map(\.id)
         guard all.count > 1, let i = all.firstIndex(of: stripID) else { return }
@@ -306,7 +321,7 @@ final class DeckStore: ObservableObject {
     }
 
     private var artFiles: [String] = []
-    /// Guarda só as capas mais recentes; nunca apaga imagem usada em alguma tecla.
+    /// Keeps only the latest covers; never deletes an image used by a key.
     private func saveArt(_ img: NSImage) -> String? {
         guard let h = importImage(img) else { return nil }
         artFiles.removeAll { $0 == h }
@@ -340,7 +355,7 @@ final class DeckStore: ObservableObject {
         mutate { lib in
             for i in lib.profiles.indices where lib.profiles[i].id != editingID {
                 var q = p
-                // Com uma faixa da coleção na tela, só tamanho e posição são copiados.
+                // With a collection strip on screen, only size and position are copied.
                 if stripID != nil, let own = lib.profiles[i].panel { (q.items, q.background, q.media, q.mediaName) = (own.items, own.background, own.media, own.mediaName) }
                 for n in q.items.indices { q.items[n].id = UUID() }
                 lib.profiles[i].panel = q
@@ -358,14 +373,14 @@ final class DeckStore: ObservableObject {
             do {
                 let h = try await Task.detached { try await MediaImport.convert(url, into: dest) }.value
                 mutate { $0.updatePanel(profile: id, strip: strip) { ($0.media, $0.mediaName, $0.background) = (h, url.lastPathComponent, .video) } }
-            } catch { lastError = "Vídeo: \(error.localizedDescription)" }
+            } catch { lastError = L("Video: {0}", error.localizedDescription) }
             importing = false
         }
     }
 
-    // MARK: Tela
+    // MARK: Screen
 
-    /// Tamanho relativo da tela na posição em que o perfil é editado.
+    /// Relative screen size in the position the profile is edited in.
     func screen(_ p: DeckProfile, portrait: Bool) -> CGSize {
         let long = phoneRatio, f = DeckLayout.footer(portrait ? .port : .land)
         return portrait ? CGSize(width: 1, height: long * (1 - f)) : CGSize(width: long, height: 1 - f)
@@ -378,7 +393,7 @@ final class DeckStore: ObservableObject {
 
     func setOrientation(_ o: Posture) { mutate { $0.setOrientation(o) } }
 
-    /// Mantém linha e coluna de cada tecla; as que ficariam de fora vão para vagas livres.
+    /// Keeps each key's row and column; those that would fall outside go to free slots.
     func resizeGrid(cols: Int, rows: Int) {
         updateProfile { p in
             for i in p.pages.indices {
@@ -412,7 +427,7 @@ final class DeckStore: ObservableObject {
     func openPage(_ id: UUID) {
         pageID = id
         selected = nil
-        // O celular acompanha o que você está editando.
+        // The phone follows what you are editing.
         if editingID == activeID { for c in server.clients { c.pageID = id; sendDeck(to: c) } }
     }
 
@@ -427,7 +442,7 @@ final class DeckStore: ObservableObject {
 
     func addProfile(_ model: DeckProfile? = nil) {
         let n = library.profiles.count
-        var p = model ?? DeckProfile(name: "Perfil \(n + 1)", vibe: Vibe.all[n % Vibe.all.count].id)
+        var p = model ?? DeckProfile(name: L("Profile {0}", n + 1), vibe: Vibe.all[n % Vibe.all.count].id)
         if library.orientation == .port, p.cols > p.rows { DeckLibrary.turn(&p) }
         mutate { $0.profiles.append(p) }
         selectProfile(p.id)
@@ -436,7 +451,7 @@ final class DeckStore: ObservableObject {
     func duplicateProfile(_ id: UUID) {
         guard var p = library.profiles.first(where: { $0.id == id }) else { return }
         p.id = UUID()
-        p.name += " (cópia)"
+        p.name = L("{0} copy", p.name)
         p.linkedApps = []
         for i in p.pages.indices { for s in p.pages[i].keys.keys { p.pages[i].keys[s]?.id = UUID() } }
         for i in p.panel?.items.indices ?? 0..<0 { p.panel?.items[i].id = UUID() }
@@ -460,7 +475,7 @@ final class DeckStore: ObservableObject {
 
     func frontAppChanged(_ bundle: String?) {
         guard let bundle, bundle != Bundle.main.bundleIdentifier else { return }
-        // Primeiro a faixa, para o celular receber tudo em um envio só quando o perfil também muda.
+        // Strip first, so the phone gets everything in a single send when the profile changes too.
         let auto = library.autoStrips == false ? nil : library.strips?.first { $0.apps.contains(bundle) }?.id
         let before = activeID, next = auto ?? manualStrip, changed = next != stripID
         stripID = next
@@ -468,7 +483,7 @@ final class DeckStore: ObservableObject {
         activate(library.profiles.first { $0.linkedApps.contains(bundle) }?.id ?? manualID)
     }
 
-    // MARK: Imagens
+    // MARK: Images
 
     func importImage(_ source: NSImage, trim: Bool = false) -> String? {
         let side = 320.0
@@ -490,7 +505,7 @@ final class DeckStore: ObservableObject {
         return hash
     }
 
-    /// Ícones de app têm margem transparente; sem ela, encostam nas bordas da tecla.
+    /// App icons have a transparent margin; without it, they touch the edges of the key.
     static func trimmed(_ img: NSImage) -> NSImage {
         let n = 256
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
@@ -501,7 +516,7 @@ final class DeckStore: ObservableObject {
         NSGraphicsContext.restoreGraphicsState()
         guard let px = rep.bitmapData else { return img }
         var x0 = n, x1 = -1, y0 = n, y1 = -1
-        // Limiar alto: ignora a sombra em volta do ícone.
+        // High threshold: ignores the shadow around the icon.
         for y in 0..<n { for x in 0..<n where px[y * rep.bytesPerRow + x * 4 + 3] > 200 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) } }
         guard x1 > x0, y1 > y0 else { return img }
         let k = img.size.width / Double(n), kh = img.size.height / Double(n)
@@ -510,7 +525,7 @@ final class DeckStore: ObservableObject {
     }
 
     private let images = NSCache<NSString, NSImage>()
-    /// O nome do arquivo vem do conteúdo, então a imagem guardada nunca fica desatualizada.
+    /// The file name comes from the content, so the stored image is never out of date.
     func image(_ hash: String) -> NSImage? {
         if let i = images.object(forKey: hash as NSString) { return i }
         guard let i = NSImage(contentsOf: imageURL(hash)) else { return nil }
@@ -528,7 +543,7 @@ final class DeckStore: ObservableObject {
         return h
     }
 
-    /// Ícone de app: sempre inteiro e no mesmo tamanho, com a tecla tingida pela cor dele.
+    /// App icon: always whole and the same size, with the key tinted by its color.
     func appTint(_ k: DeckKey) -> String? {
         guard k.icon == .auto, case .openApp(let p) = k.action, let h = appIcon(p) else { return nil }
         if let t = tintCache[h] { return t }
@@ -537,7 +552,7 @@ final class DeckStore: ObservableObject {
         return t
     }
 
-    /// Cor dominante, dando mais peso ao que é vivo; ícone sem cor vira cinza neutro.
+    /// Dominant color, giving more weight to vivid ones; a colorless icon becomes neutral gray.
     static func tint(_ img: NSImage) -> String {
         let n = 24
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
@@ -546,7 +561,7 @@ final class DeckStore: ObservableObject {
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         img.draw(in: NSRect(x: 0, y: 0, width: n, height: n))
         NSGraphicsContext.restoreGraphicsState()
-        // Separa por matiz: a média de cores opostas daria um tom de lama.
+        // Splits by hue: averaging opposite colors would give a muddy tone.
         var bins = [(w: Double, r: Double, g: Double, b: Double)](repeating: (0, 0, 0, 0), count: 12)
         for y in 0..<n { for x in 0..<n {
             guard let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.5 else { continue }
@@ -558,7 +573,7 @@ final class DeckStore: ObservableObject {
         return "#" + hex(m.r) + hex(m.g) + hex(m.b)
     }
 
-    /// Resolve o ícone automático: apps usam o próprio ícone; o microfone mudo troca de desenho.
+    /// Resolves the automatic icon: apps use their own icon; a muted microphone changes its drawing.
     func resolvedIcon(_ k: DeckKey) -> KeyIcon {
         guard k.icon == .auto else { return k.icon }
         if case .openApp(let p) = k.action, let h = appIcon(p) { return .image(h) }
@@ -568,7 +583,7 @@ final class DeckStore: ObservableObject {
         return .glyph(k.action.glyph)
     }
 
-    // MARK: Celular
+    // MARK: Phone
 
     private func page(for c: DeckClient) -> DeckPage {
         if let id = c.pageID, let p = active.page(id) { return p }
@@ -646,7 +661,7 @@ final class DeckStore: ObservableObject {
         case "fader":
             if let k = key(), case .fader(let t) = k.action, let v = m["v"] as? Double, v.isFinite {
                 do { try ActionRunner.setFader(t, min(1, max(0, v))) } catch { report(k, error, to: c) }
-                // Enquanto o dedo arrasta, não devolve o valor para o próprio celular (evita tremer).
+                // While the finger drags, does not send the value back to the phone itself (avoids jitter).
                 faderEcho[k.id] = .now
                 refreshLive()
             }
@@ -658,7 +673,7 @@ final class DeckStore: ObservableObject {
         case "turn":
             if let p = m["portrait"] as? Bool, p != c.portrait { c.portrait = p; if library.orientation == .auto { sendDeck(to: c) } }
         case "media":
-            // Só o vídeo da faixa em uso, em pedaços pela conexão cifrada.
+            // Only the video of the strip in use, in chunks over the encrypted connection.
             if let h = m["h"] as? String, h == panel(active)?.media, let d = try? Data(contentsOf: mediaURL(h)) {
                 c.send(["t": "media", "h": h, "size": d.count])
                 for i in stride(from: 0, to: d.count, by: 48_000) { c.send(["t": "mchunk", "h": h, "b": d[i..<min(i + 48_000, d.count)].base64EncodedString()]) }
@@ -671,16 +686,16 @@ final class DeckStore: ObservableObject {
         }
     }
 
-    // MARK: Atualização do app Android
+    // MARK: Android app update
 
-    /// O APK que veio dentro deste app do Mac.
+    /// The APK that came inside this Mac app.
     private static let apkVersion = Bundle.main.object(forInfoDictionaryKey: "VDApkVersion") as? Int ?? 0
 
     private func offerUpdate(_ c: DeckClient) {
         if c.version < Self.apkVersion, APKServer.apk != nil { c.send(["t": "newversion"]) }
     }
 
-    /// Vai em pedaços pela conexão já autenticada; o Android ainda confere a assinatura do app.
+    /// Goes in chunks over the authenticated connection; Android still checks the app's signature.
     private func sendUpdate(_ c: DeckClient) {
         guard c.version < Self.apkVersion, let u = APKServer.apk, let d = try? Data(contentsOf: u) else { return }
         c.send(["t": "apk", "size": d.count, "sha": DeckCrypto.sha256(d).base64EncodedString()])
@@ -697,19 +712,19 @@ final class DeckStore: ObservableObject {
     private func goBack(_ c: DeckClient) {
         let here = page(for: c)
         guard here.isFolder else { return }
-        // Volta para a página que contém esta pasta.
+        // Back to the page that contains this folder.
         let parent = active.pages.first { $0.keys.values.contains { $0.action == .folder(here.id) } }
         c.pageID = parent?.id ?? active.mainPages[0].id
         sendDeck(to: c)
     }
 
-    // MARK: Acionar
+    // MARK: Triggering
 
     func test(_ k: DeckKey) { trigger(k, hold: false, from: nil) }
 
     private func trigger(_ k: DeckKey, hold: Bool, from c: DeckClient?, instead: DeckAction? = nil) {
         if c != nil, let a = instead ?? (hold ? k.hold : k.action), !a.allowedWhileLocked, ActionRunner.screenLocked {
-            return report(k, ActionError("Desbloqueie o Mac primeiro"), to: c)
+            return report(k, ActionError(L("Unlock your Mac first")), to: c)
         }
         flashes[k.id] = .now
         if hold {
@@ -730,20 +745,20 @@ final class DeckStore: ObservableObject {
         case .nextPage: if let c { movePage(c, by: 1) }
         case .previousPage: if let c { movePage(c, by: -1) }
         case .profile(let id):
-            guard library.profiles.contains(where: { $0.id == id }) else { return report(k, ActionError("Perfil não encontrado"), to: c) }
+            guard library.profiles.contains(where: { $0.id == id }) else { return report(k, ActionError(L("Profile not found")), to: c) }
             manualID = id
             activate(id)
         case .timer(let m): toggleTimer(k.id, minutes: m)
         case .counter: counters[k.id, default: 0] += 1; refreshLive()
         case .toggle(let a, let b):
-            // Vira antes de agir: o segundo toque sempre desfaz o primeiro.
+            // Flips before acting: the second tap always undoes the first.
             let wasOn = toggled.contains(k.id)
             if wasOn { toggled.remove(k.id) } else { toggled.insert(k.id) }
             refreshLive()
             perform(wasOn ? b : a, k, c)
         case .sound(let path):
             if let s = sounds.removeValue(forKey: k.id), s.isPlaying { s.stop(); return refreshLive() }
-            guard let s = NSSound(contentsOfFile: path, byReference: true), s.play() else { return report(k, ActionError("Não consegui tocar o arquivo"), to: c) }
+            guard let s = NSSound(contentsOfFile: path, byReference: true), s.play() else { return report(k, ActionError(L("Couldn’t play the file")), to: c) }
             sounds[k.id] = s
             refreshLive()
         case .clock, .monitor, .disk, .fader: break
@@ -775,7 +790,7 @@ final class DeckStore: ObservableObject {
         refreshLive()
     }
 
-    // MARK: Estado ao vivo
+    // MARK: Live state
 
     private func tick() {
         Vitals.sample()
@@ -790,7 +805,7 @@ final class DeckStore: ObservableObject {
     private func refreshLive() {
         var next: [String: LiveValue] = [:]
         let profiles = editingID == activeID ? [active] : [active, editing]
-        // Só o que está em uso, mais os timers em andamento, que precisam tocar no fim mesmo fora da tela.
+        // Only what is in use, plus running timers, which must ring at the end even off screen.
         let shown = profiles.flatMap(\.allKeys) + (strip?.items ?? [])
         let running = timers.isEmpty ? [] : allKeys.filter { timers[$0.id] != nil }
         for k in shown + running where next[k.id.uuidString] == nil {
@@ -799,11 +814,16 @@ final class DeckStore: ObservableObject {
         guard next != live else { return }
         let micFlipped = next.contains { id, v in live[id].map { $0.on != v.on } ?? false }
         live = next
-        // Ícone do microfone depende do estado, então o deck inteiro é reenviado quando ele vira.
+        // The microphone icon depends on the state, so the whole deck is resent when it flips.
         if micFlipped { broadcastDeck() } else { server.clients.forEach(sendState) }
     }
 
-    private static let clockFormat: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
+    /// 12 or 24 hours, following the Mac's region. Without AM/PM, to fit the key.
+    private static let clockFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") == true ? "h:mm" : "HH:mm"
+        return f
+    }()
 
     private func value(_ k: DeckKey) -> LiveValue? {
         func pct(_ v: Double) -> LiveValue { LiveValue(text: "\(Int((v * 100).rounded()))%", level: v) }
@@ -823,16 +843,16 @@ final class DeckStore: ObservableObject {
             case .battery:
                 guard let b = Vitals.battery else { return LiveValue(text: "—") }
                 v = pct(b.level); v.on = b.charging
-                if b.charging { v.detail = "na tomada" }
+                if b.charging { v.detail = L("plugged in") }
             }
             if library.plainMeters == true { v.detail = nil } else { v.graph = Vitals.history[m] ?? [] }
             return v
         case .disk(let p):
-            guard let d = disks.first(where: { $0.path == p }) else { return LiveValue(text: "—", detail: disks.isEmpty ? nil : "desconectado") }
-            var v = pct(d.used); v.detail = DiskInfo.size(d.free) + " livres"; return v
+            guard let d = disks.first(where: { $0.path == p }) else { return LiveValue(text: "—", detail: disks.isEmpty ? nil : L("disconnected")) }
+            var v = pct(d.used); v.detail = L("{0} free", DiskInfo.size(d.free)); return v
         case .nowPlaying:
             let n = NowPlaying.shared
-            guard n.available else { return LiveValue(text: "Nada tocando", detail: "Spotify ou Música") }
+            guard n.available else { return LiveValue(text: L("Nothing playing"), detail: L("Spotify or Music")) }
             return LiveValue(text: n.track, detail: n.artist, level: n.level.map { ($0 * 200).rounded() / 200 }, on: n.playing)
         case .counter: return LiveValue(text: "\(counters[k.id] ?? 0)")
         case .fader(let t):
@@ -851,7 +871,7 @@ final class DeckStore: ObservableObject {
             let full = Double(max(1, m) * 60)
             guard var t = timers[k.id] else { return LiveValue(text: Self.mmss(full), level: 1) }
             if let a = t.alertUntil {
-                if a > .now { return LiveValue(text: "Fim!", level: 1, on: true, alert: true) }
+                if a > .now { return LiveValue(text: L("Done!"), level: 1, on: true, alert: true) }
                 timers[k.id] = nil
                 return LiveValue(text: Self.mmss(full), level: 1)
             }
@@ -861,7 +881,7 @@ final class DeckStore: ObservableObject {
                 t.runningSince = nil
                 timers[k.id] = t
                 NSSound(named: "Glass")?.play()
-                return LiveValue(text: "Fim!", level: 1, on: true, alert: true)
+                return LiveValue(text: L("Done!"), level: 1, on: true, alert: true)
             }
             return LiveValue(text: Self.mmss(left), level: min(1, left / full), on: t.runningSince != nil)
         default: return nil

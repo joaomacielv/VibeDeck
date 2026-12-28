@@ -11,7 +11,7 @@ import android.provider.Settings
 import java.io.File
 import java.io.FileOutputStream
 
-/** Recebe o APK em pedaços e entrega ao instalador, que só aceita a mesma assinatura do app atual. */
+/** Receives the APK in chunks and hands it to the installer, which only accepts the same signature as the current app. */
 class Update(private val ctx: Context, private val size: Int, private val sha: ByteArray) {
     private val file = File(ctx.cacheDir, "update.apk")
     private val out = FileOutputStream(file)
@@ -20,7 +20,7 @@ class Update(private val ctx: Context, private val size: Int, private val sha: B
 
     init { require(size in 1..200_000_000) }
 
-    /** true quando chegou tudo. */
+    /** true when everything has arrived. */
     fun add(b: ByteArray): Boolean {
         got += b.size
         require(got <= size)
@@ -61,8 +61,8 @@ class UpdateReceiver : BroadcastReceiver() {
         when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             PackageInstaller.STATUS_SUCCESS -> {}
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Update.onFailure("Atualização cancelada")
-            else -> Update.onFailure("O Android recusou a atualização")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Update.onFailure(L("Update canceled"))
+            else -> Update.onFailure(L("Android refused the update"))
         }
     }
 }

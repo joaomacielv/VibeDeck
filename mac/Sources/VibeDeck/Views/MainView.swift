@@ -12,7 +12,8 @@ struct MainView: View {
         } detail: {
             VStack(spacing: 0) {
                 Notices()
-                DeckCanvas()
+                // The deck imitates the phone's screen: it is never mirrored.
+                DeckCanvas().environment(\.layoutDirection, .leftToRight)
             }
             .inspector(isPresented: .constant(true)) {
                 InspectorView().inspectorColumnWidth(min: 290, ideal: 310, max: 380)
@@ -25,15 +26,16 @@ struct MainView: View {
                 Button { store.showConnect = true } label: {
                     HStack(spacing: 7) {
                         Circle().fill(server.clients.isEmpty ? Color.secondary : Color(hex: "#5BE38A")).frame(width: 8, height: 8)
-                        Text(server.clients.first?.deviceName ?? "Conectar celular")
+                        Text(server.clients.first?.deviceName ?? L("Connect phone"))
                     }.padding(.horizontal, 4)
                 }
-                .help(server.clients.isEmpty ? "Instalar e parear o app Android" : "Celular conectado")
+                .help(server.clients.isEmpty ? L("Install and pair the Android app") : L("Phone connected"))
             }
         }
         .sheet(isPresented: $store.showConnect) { ConnectView() }
+        .sheet(isPresented: Binding(get: { store.language == nil }, set: { _ in })) { LanguageView().interactiveDismissDisabled() }
         .background {
-            // Uma segunda folha sobre "Conectar" não abriria; o pareamento tem prioridade.
+            // A second sheet over "Connect" would not open; pairing takes priority.
             Color.clear.sheet(item: Binding(get: { store.showConnect ? nil : server.pairing }, set: { _ in })) { PairView(request: $0) }
         }
         .onChange(of: server.pairing?.id) { _, id in
@@ -42,7 +44,7 @@ struct MainView: View {
     }
 }
 
-/// Avisos com a ação que resolve cada um.
+/// Notices with the action that solves each one.
 struct Notices: View {
     @EnvironmentObject var store: DeckStore
     @EnvironmentObject var server: DeckServer
@@ -56,12 +58,12 @@ struct Notices: View {
     var body: some View {
         VStack(spacing: 0) {
             if needsAX {
-                row("lock", "Algumas teclas precisam da permissão de Acessibilidade para apertar atalhos por você.") {
-                    Button("Permitir…") { ActionRunner.askAccessibility(); guide = true }
+                row("lock", L("Some keys need the Accessibility permission to press shortcuts for you.")) {
+                    Button(L("Allow…")) { ActionRunner.askAccessibility(); guide = true }
                 }
             }
             if let f = server.failure { row("broadcast", f) { EmptyView() } }
-            if let e = store.lastError { row("bell", e) { Button("Fechar") { store.dismissError() } } }
+            if let e = store.lastError { row("bell", e) { Button(L("Close")) { store.dismissError() } } }
         }
         .sheet(isPresented: $guide) { AccessibilityView() }
     }
@@ -85,7 +87,7 @@ struct Sidebar: View {
 
     var body: some View {
         List {
-            Section("Perfis") {
+            Section(L("Profiles")) {
                 ForEach(store.library.profiles) { p in
                     ProfileRow(profile: p)
                         .contentShape(Rectangle())
@@ -94,27 +96,27 @@ struct Sidebar: View {
                         .accessibilityAction { store.selectProfile(p.id) }
                         .listRowBackground(RoundedRectangle(cornerRadius: 7).fill(p.id == store.editingID ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)).padding(.horizontal, 8))
                         .contextMenu {
-                            Button("Duplicar") { store.duplicateProfile(p.id) }
-                            Button("Excluir perfil", role: .destructive) { store.removeProfile(p.id) }.disabled(store.library.profiles.count < 2)
+                            Button(L("Duplicate")) { store.duplicateProfile(p.id) }
+                            Button(L("Delete Profile"), role: .destructive) { store.removeProfile(p.id) }.disabled(store.library.profiles.count < 2)
                         }
                 }
                 Menu {
-                    Button("Em branco") { store.addProfile() }
-                    Section("Prontos") {
+                    Button(L("Blank")) { store.addProfile() }
+                    Section(L("Ready-Made")) {
                         Button("Zoom") { store.addProfile(.zoom) }
                         Button("OBS") { store.addProfile(.obs) }
                     }
                 } label: {
-                    HStack(spacing: 10) { GlyphView(name: "plus", size: 16).frame(width: 30); Text("Novo perfil") }.foregroundStyle(.secondary)
+                    HStack(spacing: 10) { GlyphView(name: "plus", size: 16).frame(width: 30); Text(L("New Profile")) }.foregroundStyle(.secondary)
                 }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             }
             ForEach(Catalog.matches(query), id: \.name) { g in
                 Section(g.name) { ForEach(g.items) { ActionRow(item: $0) } }
             }
-            if Catalog.matches(query).isEmpty { Text("Nada com “\(query)”").foregroundStyle(.secondary) }
+            if Catalog.matches(query).isEmpty { Text(L("Nothing for “{0}”", query)).foregroundStyle(.secondary) }
         }
         .listStyle(.sidebar)
-        .searchable(text: $query, placement: .sidebar, prompt: "Buscar ação")
+        .searchable(text: $query, placement: .sidebar, prompt: L("Search actions"))
     }
 }
 
@@ -128,7 +130,7 @@ struct ProfileRow: View {
             Text(profile.name).lineLimit(1)
             Spacer()
             if profile.id == store.activeID, !store.server.clients.isEmpty {
-                Text("no ar").font(.caption).foregroundStyle(.secondary)
+                Text(L("on air")).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 2)
     }
@@ -162,13 +164,13 @@ struct ActionRow: View {
         .contentShape(Rectangle())
         .onDrag { NSItemProvider(object: DragPayload.action(item.action) as NSString) }
         .onTapGesture(count: 2, perform: add)
-        .help("Arraste para uma tecla ou clique duas vezes")
+        .help(L("Drag onto a key or double-click"))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, add)
     }
 
-    /// Usa a tecla vazia selecionada ou a primeira livre.
+    /// Uses the selected empty key or the first free one.
     private func add() {
         let p = store.page
         if let s = store.selected, p.keys[s] == nil { return store.place(item.action, at: s) }

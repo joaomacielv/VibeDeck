@@ -7,7 +7,7 @@ struct ActionError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Executa no Mac. Navegação (pastas, páginas, perfis) é resolvida pelo DeckStore.
+/// Runs on the Mac. Navigation (folders, pages, profiles) is handled by DeckStore.
 enum ActionRunner {
     static var accessibilityGranted: Bool { AXIsProcessTrusted() }
     static var screenLocked: Bool {
@@ -19,7 +19,7 @@ enum ActionRunner {
 
     static func run(_ action: DeckAction) async throws {
         switch action {
-        case .multi, .toggle: break // cada passo é conferido na sua vez
+        case .multi, .toggle: break // each step is checked when its turn comes
         case .media(let m) where !accessibilityGranted && playerScript(m) != nil:
             try await process("/usr/bin/osascript", ["-e", playerScript(m)!])
             return
@@ -28,27 +28,27 @@ enum ActionRunner {
         var composite = false
         if case .multi = action { composite = true }
         if action.needsAccessibility, !composite, !accessibilityGranted {
-            throw ActionError("Libere Acessibilidade no Mac")
+            throw ActionError(L("Allow Accessibility on your Mac"))
         }
         switch action {
         case .hotkey(let code, let mods, let label):
-            guard !label.isEmpty else { throw ActionError("Atalho não definido") }
+            guard !label.isEmpty else { throw ActionError(L("No shortcut set")) }
             press(code, CGEventFlags(rawValue: UInt64(mods)))
         case .openApp(let path):
-            guard FileManager.default.fileExists(atPath: path) else { throw ActionError("App não encontrado") }
+            guard FileManager.default.fileExists(atPath: path) else { throw ActionError(L("App not found")) }
             _ = try await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: .init())
         case .openURL(let s):
-            guard let u = normalizedURL(s), NSWorkspace.shared.open(u) else { throw ActionError("Endereço inválido") }
+            guard let u = normalizedURL(s), NSWorkspace.shared.open(u) else { throw ActionError(L("Invalid address")) }
         case .openPath(let p):
-            guard FileManager.default.fileExists(atPath: p), NSWorkspace.shared.open(URL(fileURLWithPath: p)) else { throw ActionError("Arquivo não encontrado") }
+            guard FileManager.default.fileExists(atPath: p), NSWorkspace.shared.open(URL(fileURLWithPath: p)) else { throw ActionError(L("File not found")) }
         case .typeText(let s): try await type(s)
         case .media(let m): try media(m)
         case .system(let s): try await system(s)
         case .shell(let cmd):
-            guard !cmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ActionError("Comando vazio") }
+            guard !cmd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ActionError(L("The command is empty")) }
             try await process("/bin/zsh", ["-lc", cmd])
         case .shortcut(let name):
-            guard !name.isEmpty else { throw ActionError("Escolha um atalho") }
+            guard !name.isEmpty else { throw ActionError(L("Choose a shortcut")) }
             try await process("/usr/bin/shortcuts", ["run", name])
         case .multi(let steps):
             for (i, s) in steps.enumerated() {
@@ -58,18 +58,18 @@ enum ActionRunner {
         case .obs(let c): try await OBSClient.shared.run(c)
         case .obsScene(let n, let i): try await OBSClient.shared.show(name: n, index: i)
         case .request(let method, let s):
-            guard let u = normalizedURL(s), u.scheme == "http" || u.scheme == "https" else { throw ActionError("Endereço inválido") }
+            guard let u = normalizedURL(s), u.scheme == "http" || u.scheme == "https" else { throw ActionError(L("Invalid address")) }
             var r = URLRequest(url: u, timeoutInterval: 10)
             r.httpMethod = method
             let (_, resp) = try await URLSession.shared.data(for: r)
-            if let code = (resp as? HTTPURLResponse)?.statusCode, code >= 400 { throw ActionError("O site respondeu erro \(code)") }
+            if let code = (resp as? HTTPURLResponse)?.statusCode, code >= 400 { throw ActionError(L("The site returned error {0}", code)) }
         case .nowPlaying: try await run(.media(.playPause))
-        case .none: throw ActionError("Tecla sem ação")
+        case .none: throw ActionError(L("This key has no action"))
         case .toggle, .sound, .folder, .back, .nextPage, .previousPage, .profile, .timer, .counter, .clock, .monitor, .disk, .fader: break
         }
     }
 
-    /// Sem Acessibilidade, ainda dá para falar direto com o Spotify ou o Música abertos.
+    /// Without Accessibility, it can still talk directly to Spotify or Music when they are open.
     private static func playerScript(_ m: MediaCommand) -> String? {
         let verb: String
         switch m {
@@ -85,7 +85,7 @@ enum ActionRunner {
     static func normalizedURL(_ s: String) -> URL? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        // "localhost:3000" tem dois-pontos mas não é esquema.
+        // "localhost:3000" has a colon but it is not a scheme.
         let hasScheme = t.range(of: "^[a-zA-Z][a-zA-Z0-9+.-]*:(?![0-9])", options: .regularExpression) != nil
         let local = t.hasPrefix("localhost") || t.hasPrefix("127.0.0.1")
         return URL(string: hasScheme ? t : (local ? "http://" : "https://") + t)
@@ -93,11 +93,11 @@ enum ActionRunner {
 
     static func setFader(_ t: FaderTarget, _ v: Double) throws {
         guard Audio.setLevel(Float(v), input: t == .mic) else {
-            throw ActionError(t == .mic ? "Este microfone não tem ganho ajustável" : "Esta saída não tem volume ajustável")
+            throw ActionError(t == .mic ? L("This microphone has no adjustable gain") : L("This output has no adjustable volume"))
         }
     }
 
-    // MARK: Teclado
+    // MARK: Keyboard
 
     private static func press(_ code: UInt16, _ flags: CGEventFlags) {
         let src = CGEventSource(stateID: .hidSystemState)
@@ -134,7 +134,7 @@ enum ActionRunner {
 
     private static func media(_ m: MediaCommand) throws {
         func step(_ d: Float) throws {
-            guard let v = Audio.level(input: false), Audio.setLevel(v + d, input: false) else { throw ActionError("Esta saída não tem volume ajustável") }
+            guard let v = Audio.level(input: false), Audio.setLevel(v + d, input: false) else { throw ActionError(L("This output has no adjustable volume")) }
         }
         switch m {
         case .playPause: mediaKey(NX_KEYTYPE_PLAY)
@@ -145,7 +145,7 @@ enum ActionRunner {
         case .volumeUp: try step(0.0625)
         case .volumeDown: try step(-0.0625)
         case .mute:
-            guard Audio.setMuted(!Audio.muted(input: false), input: false) else { throw ActionError("Esta saída não tem mudo") }
+            guard Audio.setMuted(!Audio.muted(input: false), input: false) else { throw ActionError(L("This output can’t be muted")) }
         }
     }
 
@@ -153,7 +153,7 @@ enum ActionRunner {
         let mc = "/System/Applications/Mission Control.app/Contents/MacOS/Mission Control"
         switch s {
         case .micMute:
-            guard Audio.setMuted(!Audio.muted(input: true), input: true) else { throw ActionError("Este microfone não aceita mudo") }
+            guard Audio.setMuted(!Audio.muted(input: true), input: true) else { throw ActionError(L("This microphone can’t be muted")) }
         case .lockScreen: press(12, [.maskCommand, .maskControl])
         case .screenshot: press(23, [.maskCommand, .maskShift])
         case .emojiPanel: press(49, [.maskCommand, .maskControl])
@@ -165,9 +165,9 @@ enum ActionRunner {
         }
     }
 
-    // MARK: Processos
+    // MARK: Processes
 
-    /// Espera até 8 s pelo resultado; depois disso o comando segue rodando e a tecla é dada como ok.
+    /// Waits up to 8 s for the result; after that the command keeps running and the key is reported as ok.
     @discardableResult
     static func process(_ path: String, _ args: [String], capture: Bool = false) async throws -> String {
         let log = FileManager.default.temporaryDirectory.appending(path: "vibedeck-\(UUID().uuidString).log")
@@ -186,7 +186,7 @@ enum ActionRunner {
         guard !p.isRunning else { return "" }
         let text = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard p.terminationStatus == 0 else {
-            throw ActionError(text.isEmpty ? "Falhou (código \(p.terminationStatus))" : String(text.suffix(90)))
+            throw ActionError(text.isEmpty ? L("Failed (code {0})", p.terminationStatus) : String(text.suffix(90)))
         }
         return text
     }

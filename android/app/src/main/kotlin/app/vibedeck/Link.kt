@@ -40,7 +40,7 @@ data class DeckKey(
     val hold: Boolean, val double: Boolean, val glyph: String?, val emoji: String?, val img: String?, val tint: Long? = null,
 )
 
-/** Faixa digital: a parte da tela com infos ao vivo sobre um fundo animado. */
+/** Digital strip: the part of the screen with live info over an animated background. */
 data class Panel(val id: String, val name: String, val side: String, val share: Float, val bg: String, val media: String?, val palette: List<Long>, val cols: Int, val items: List<DeckKey>)
 
 data class Deck(
@@ -61,7 +61,7 @@ sealed interface Phase {
     data object Live : Phase
 }
 
-/** Conexão com o Mac. Todo o estado vive na thread principal. */
+/** Connection to the Mac. All state lives on the main thread. */
 class Link(private val ctx: Context) {
     var phase by mutableStateOf<Phase>(Phase.Choosing); private set
     var online by mutableStateOf(false); private set
@@ -71,7 +71,7 @@ class Link(private val ctx: Context) {
     var macName by mutableStateOf(""); private set
     val live = mutableStateMapOf<String, LiveValue>()
     val images = mutableStateMapOf<String, ImageBitmap>()
-    /** Vídeos da faixa já guardados neste celular: hash → arquivo. */
+    /** Strip videos already stored on this phone: hash → file. */
     val media = mutableStateMapOf<String, String>()
     val macs = mutableStateListOf<FoundMac>()
 
@@ -98,7 +98,7 @@ class Link(private val ctx: Context) {
     private val deviceId = prefs.getString("device", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device", it).apply() }
     private val deviceName = Settings.Global.getString(ctx.contentResolver, "device_name") ?: Build.MODEL
 
-    init { prefs.edit().remove("mac").apply() } // formato antigo, com o segredo sem cifra
+    init { prefs.edit().remove("mac").apply() } // old format, with the secret unencrypted
 
     private class Saved(val id: String, val name: String, val host: String, val port: Int, val secret: ByteArray)
 
@@ -134,13 +134,13 @@ class Link(private val ctx: Context) {
         if (deck == null) phase = Phase.Connecting(mac.name)
         val request = runCatching { Request.Builder().url("ws://${mac.host}:${mac.port}/").build() }.getOrNull()
         if (request == null) {
-            leave("Endereço inválido.")
+            leave(L("Invalid address."))
             return
         }
         socket = http.newWebSocket(request, listener)
     }
 
-    /** Sobrevive a uma tentativa que falhou, para não precisar digitar de novo. */
+    /** Survives a failed attempt, so it does not have to be typed again. */
     var typedAddress = ""; private set
 
     fun connectManually(address: String) {
@@ -148,10 +148,10 @@ class Link(private val ctx: Context) {
         typedAddress = a
         val host = a.substringBefore(':')
         val port = if (':' in a) a.substringAfter(':').toIntOrNull() ?: 0 else PORT
-        if (host.isEmpty() || port !in 1..65535) problem = "Endereço inválido." else connect(FoundMac(host, host, port))
+        if (host.isEmpty() || port !in 1..65535) problem = L("Invalid address.") else connect(FoundMac(host, host, port))
     }
 
-    /** Volta à lista de Macs. */
+    /** Back to the list of Macs. */
     fun leave(why: String? = null) {
         main.removeCallbacks(retry)
         closeSocket()
@@ -171,14 +171,14 @@ class Link(private val ctx: Context) {
     fun hold(k: DeckKey) = send(JSONObject().put("t", "hold").put("id", k.id))
     fun double(k: DeckKey) = send(JSONObject().put("t", "double").put("id", k.id))
 
-    /** null: sem novidade; -1: disponível; 0 a 100: baixando. */
+    /** null: nothing new; -1: available; 0 to 100: downloading. */
     var update by mutableStateOf<Int?>(null); private set
     private var incoming: Update? = null
 
     fun startUpdate() {
         if (update != -1) return
         if (!Update.allowed(ctx)) {
-            notice = Notice(null, "Permita que o VibeDeck instale apps e toque de novo em atualizar")
+            notice = Notice(null, L("Allow VibeDeck to install apps, then tap update again"))
             Update.askPermission(ctx)
             return
         }
@@ -224,11 +224,11 @@ class Link(private val ctx: Context) {
         val wasPairing = phase is Phase.Pairing
         closeSocket()
         if (paired != null && !wasPairing && target?.name == paired.name) {
-            // Mac dormiu ou trocou de rede: mantém o deck na tela e tenta de novo.
+            // The Mac went to sleep or changed networks: keeps the deck on screen and tries again.
             attempts++
             main.postDelayed(retry, minOf(1000L * attempts, 8000L))
         } else {
-            leave(if (wasPairing) "O pareamento foi interrompido." else "Não encontrei o VibeDeck nesse endereço. Confira se ele está aberto no Mac e se os dois estão no mesmo Wi-Fi.")
+            leave(if (wasPairing) L("Pairing was interrupted.") else L("Couldn’t find VibeDeck at that address. Check that it’s open on your Mac and that both are on the same Wi-Fi."))
         }
     }
 
@@ -252,9 +252,9 @@ class Link(private val ctx: Context) {
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = on(webSocket) { lost() }
     }
 
-    /** Troca de chaves descartáveis; o protocolo está descrito em Crypto.swift. */
+    /** Exchange of throwaway keys; the protocol is described in Crypto.swift. */
     private fun exchange(m: JSONObject) {
-        if (m.getString("t") != "key") return leave("Atualize o VibeDeck no Mac.")
+        if (m.getString("t") != "key") return leave(L("Update VibeDeck on your Mac."))
         val p = pair ?: return
         val mac = unb64(m.getString("k"))
         val mine = DeckCrypto.encode(p.public as ECPublicKey)
@@ -288,22 +288,22 @@ class Link(private val ctx: Context) {
                 val t = target ?: return
                 val id = m.getString("mac")
                 val secret = if (pairing) DeckCrypto.hkdf(shared, transcript, "pair")
-                    else known()?.takeIf { it.id == id }?.secret ?: return leave("Este Mac precisa ser pareado de novo.")
+                    else known()?.takeIf { it.id == id }?.secret ?: return leave(L("This Mac needs to be paired again."))
                 if (!MessageDigest.isEqual(unb64(m.getString("proof")), DeckCrypto.proof(secret, "mac", transcript)))
-                    return leave("Este Mac não provou ser o que você pareou. Conexão recusada.")
+                    return leave(L("This Mac couldn’t prove it’s the one you paired. Connection refused."))
                 val name = m.getString("name")
                 pendingSave = Saved(id, name, t.host, t.port, secret)
                 next = SealedChannel(DeckCrypto.hkdf(shared + secret, transcript, "c2s"), DeckCrypto.hkdf(shared + secret, transcript, "s2c"))
                 val p = phase
                 if (!pairing || (p is Phase.Pairing && p.confirmed)) finish()
             }
-            "denied" -> leave("O Mac recusou o pareamento.")
-            "closed" -> leave("Para parear, clique em Conectar celular no VibeDeck do Mac e deixe essa janela aberta.")
-            "busy" -> leave("O Mac está ocupado com outro pareamento. Tente de novo em alguns segundos.")
+            "denied" -> leave(L("Your Mac declined the pairing."))
+            "closed" -> leave(L("To pair, click Connect phone in VibeDeck on your Mac and keep that window open."))
+            "busy" -> leave(L("Your Mac is busy with another pairing. Try again in a few seconds."))
         }
     }
 
-    /** A pessoa conferiu o código aqui no celular. Sem isso, um Mac falso poderia aprovar a si mesmo. */
+    /** The person checked the code here on the phone. Without this, a fake Mac could approve itself. */
     fun confirmCode() {
         val p = phase as? Phase.Pairing ?: return
         phase = p.copy(confirmed = true)
@@ -346,7 +346,7 @@ class Link(private val ctx: Context) {
                     hex(m.getString("base")), hex(m.getString("horizon")), m.getInt("rest"), m.getBoolean("haptics"), m.optString("shape", "square"), m.optBoolean("fillIcons"), keys, m.optString("orientation"), panel)
                 panel?.media?.let(::needMedia)
                 val shown = (keys + panel?.items.orEmpty()).mapNotNull { it.img }.toSet()
-                // Capas de música se acumulam: mantém na memória só o que ainda pode aparecer.
+                // Album covers pile up: keeps in memory only what may still appear.
                 if (images.size > 60) images.keys.filter { it !in shown }.forEach { images.remove(it) }
                 shown.forEach(::needImage)
                 val ids = (keys + panel?.items.orEmpty()).map { it.id }.toSet()
@@ -363,14 +363,14 @@ class Link(private val ctx: Context) {
                         v.optJSONArray("graph")?.let { a -> (0 until a.length()).map { a.getInt(it) / 100f } }, v.optBoolean("bars"))
                 }
             }
-            "ack" -> if (!m.getBoolean("ok")) notice = Notice(m.getString("id"), m.optString("msg", "Não deu certo"))
+            "ack" -> if (!m.getBoolean("ok")) notice = Notice(m.getString("id"), m.optString("msg", L("That didn’t work")))
             "newversion" -> if (update == null) update = -1
             "apk" -> if (update == 0) incoming = Update(ctx, m.getInt("size"), unb64(m.getString("sha")))
             "chunk" -> incoming?.let { u ->
                 if (u.add(unb64(m.getString("b")))) {
                     incoming = null
                     update = 100
-                    runCatching { u.install() }.onFailure { Update.onFailure("O arquivo chegou com defeito") }
+                    runCatching { u.install() }.onFailure { Update.onFailure(L("The file arrived damaged")) }
                 } else update = u.progress
             }
             "media" -> {
@@ -413,7 +413,7 @@ class Link(private val ctx: Context) {
         return true
     }
 
-    // --- Descoberta do Mac na rede (Bonjour) ---
+    // --- Finding the Mac on the network (Bonjour) ---
 
     private val nsd = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val multicast = (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.createMulticastLock("vibedeck")?.apply { setReferenceCounted(false) }
@@ -444,7 +444,7 @@ class Link(private val ctx: Context) {
         runCatching { multicast?.release() }
     }
 
-    /** O Android só resolve um serviço por vez. */
+    /** Android only resolves one service at a time. */
     @Suppress("DEPRECATION")
     private fun resolveNext() {
         if (resolving) return
@@ -466,7 +466,7 @@ class Link(private val ctx: Context) {
     private fun found(mac: FoundMac) {
         macs.removeAll { it.name == mac.name }
         macs.add(mac)
-        // O Mac pareado mudou de IP: vai direto para o endereço novo.
+        // The paired Mac changed its IP: goes straight to the new address.
         val t = target ?: return
         if (!online && saved()?.name == mac.name && t.name == mac.name && t.host != mac.host) connect(mac)
     }

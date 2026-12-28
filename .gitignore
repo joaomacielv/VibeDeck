@@ -7,7 +7,7 @@ local.properties
 .DS_Store
 .claude/
 
-# Chaves, segredos e configuração pessoal: nunca publicar
+# Keys, secrets and personal settings: never publish
 android/signing/
 *.keystore
 *.jks

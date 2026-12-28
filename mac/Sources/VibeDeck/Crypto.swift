@@ -2,14 +2,14 @@ import CryptoKit
 import Foundation
 import Security
 
-/// Protocolo v2. Toda conexão começa com ECDH P-256 de chaves descartáveis, então o que foi gravado
-/// não pode ser aberto depois, mesmo com o segredo do pareamento em mãos.
-///   celular → commit = SHA256(chave do celular)
-///   Mac     → chave do Mac
-///   celular → chave do celular          (daqui em diante, tudo cifrado)
-///   celular → hello + prova do segredo   Mac → session + prova do segredo, ou pair
-/// As provas cobrem o resumo do aperto de mão: um intermediário teria outro resumo e seria recusado.
-/// O compromisso prévio impede escolher chaves até o código de 6 dígitos coincidir.
+/// Protocol v2. Every connection starts with P-256 ECDH over throwaway keys, so recorded traffic
+/// cannot be opened later, even with the pairing secret in hand.
+///   phone → commit = SHA256(phone key)
+///   Mac   → Mac key
+///   phone → phone key                  (from here on, everything is encrypted)
+///   phone → hello + proof of the secret   Mac → session + proof of the secret, or pair
+/// The proofs cover the handshake digest: a middleman would have a different digest and be refused.
+/// The prior commitment prevents picking keys until the 6-digit code matches.
 enum DeckCrypto {
     static func sha256(_ parts: Data...) -> Data {
         var h = SHA256()
@@ -43,7 +43,7 @@ enum DeckCrypto {
     }
 }
 
-/// O lado do Mac no aperto de mão, sem rede, para poder ser testado.
+/// The Mac's side of the handshake, without networking, so it can be tested.
 struct Handshake {
     let shared: Data
     let transcript: Data
@@ -62,7 +62,7 @@ struct Handshake {
     }
 }
 
-/// Segredos de pareamento no Keychain, legíveis só por este app.
+/// Pairing secrets in the Keychain, readable only by this app.
 enum SecretStore {
     private static func query(_ id: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "app.vibedeck.mac.pairing", kSecAttrAccount: id]
@@ -76,7 +76,7 @@ enum SecretStore {
         delete(id)
         var q = query(id)
         q[kSecValueData] = d
-        q[kSecAttrLabel] = "VibeDeck: celular pareado"
+        q[kSecAttrLabel] = L("VibeDeck: paired phone")
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
     static func delete(_ id: String) { SecItemDelete(query(id) as CFDictionary) }
